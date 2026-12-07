@@ -14,8 +14,16 @@ import { CategoryChips, Filters, applyFilters, emptyFilters, type FilterState } 
 import { PlaceStrip } from "./components/PlaceList";
 import { Icon } from "./components/Icon";
 import { GoogleExplore } from "./components/GoogleExplore";
+import { useStudio } from "./studio/useStudio";
+import type { Post } from "./studio/model";
+import { Feed } from "./studio/Feed";
+import { PostEditor } from "./studio/PostEditor";
+import { Destinations } from "./studio/Destinations";
+import { Calendar } from "./studio/Calendar";
+import { Ideas } from "./studio/Ideas";
 
-type Tab = "carte" | "liste" | "valider" | "reglages";
+type Tab = "feed" | "destinations" | "calendrier" | "idees" | "carte" | "liste" | "valider" | "reglages";
+const PLACE_TABS: Tab[] = ["carte", "liste", "valider"];
 
 /** Lien reçu par le menu Partager d'Android (?partage&url=…&text=…) */
 function readSharedLink(): string | undefined {
@@ -40,7 +48,8 @@ function sheetTitle(places: Place[]): string {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>("carte");
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).has("partage") ? "carte" : "feed"));
+  const [editing, setEditing] = useState<Partial<Post> | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [sheetOpen, setSheetOpen] = useState(true);
@@ -57,6 +66,8 @@ export default function App() {
   const { places, suggestions, shares, reload } = useData(session?.user.id);
   const visible = useMemo(() => applyFilters(places, filters), [places, filters]);
   const selected = places.find((p) => p.id === selectedId) ?? null;
+  const studio = useStudio(session?.user.id);
+  const initial = (session?.user.email ?? "M").slice(0, 1).toUpperCase();
   const select = useCallback((p: Place) => setSelectedId(p.id), []);
 
   if (!configured) return <main className="login"><div className="login-inner"><h1>Configuration manquante</h1><p>Les adresses Supabase ne sont pas encore renseignées.</p></div></main>;
@@ -67,12 +78,23 @@ export default function App() {
     <div className={`app tab-${tab}`}>
       {tab === "liste" && (
         <header className="page-head carnet-head">
+          <button className="link-btn back-link" onClick={() => setTab("carte")}><Icon name="back" size={16} /> Carte</button>
           <h1>Carnet</h1>
           <Filters places={places} value={filters} onChange={setFilters} />
         </header>
       )}
 
       <main className="content">
+        {studio.missingTables && !PLACE_TABS.includes(tab) && tab !== "reglages" && (
+          <p className="notice error setup-note">Le studio n'est pas encore activé : lancez le fichier « studio » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
+        )}
+        {tab === "feed" && <Feed posts={studio.posts} destinations={studio.destinations} setPosts={studio.setPosts}
+          onOpen={setEditing} onNew={() => setEditing({})} onAccount={() => setTab("reglages")} initial={initial} />}
+        {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
+          collabs={studio.collabs} onOpenPost={setEditing} onOpenMap={() => setTab("carte")} />}
+        {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing}
+          onNew={(d) => { const at = new Date(d); at.setHours(18, 0, 0, 0); setEditing({ scheduled_at: at.toISOString() }); }} />}
+        {tab === "idees" && <Ideas ideas={studio.ideas} destinations={studio.destinations} onMakePost={setEditing} />}
         {tab === "carte" && explore && <GoogleExplore onBack={() => setExplore(false)} />}
         {tab === "carte" && !explore && (
           <>
@@ -84,12 +106,13 @@ export default function App() {
                   <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })}
                     placeholder="Une ville, un café, à visiter…" aria-label="Rechercher" />
                 </label>
-                <button className="round-btn" onClick={() => setTab("reglages")} aria-label="Mon compte">
-                  {(session.user.email ?? "M").slice(0, 1).toUpperCase()}
-                </button>
+                <button className="round-btn" onClick={() => setTab("destinations")} aria-label="Retour au studio"><Icon name="back" /></button>
               </div>
               <div className="chips">
                 <button className="chip explore-chip" onClick={() => setExplore(true)}>Explorer sur Google Maps</button>
+                <button className="chip" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Ajouter un lieu</button>
+                <button className="chip" onClick={() => setTab("liste")}>Carnet</button>
+                {suggestions.length > 0 && <button className="chip" onClick={() => setTab("valider")}>À trier ({suggestions.length})</button>}
               </div>
               <CategoryChips places={places} value={filters} onChange={setFilters} />
             </div>
@@ -104,22 +127,22 @@ export default function App() {
           </>
         )}
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
+        {tab === "valider" && <button className="link-btn back-link page-back" onClick={() => setTab("carte")}><Icon name="back" size={16} /> Carte</button>}
         {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} reload={reload} />}
+        {tab === "reglages" && <button className="link-btn back-link page-back" onClick={() => setTab("feed")}><Icon name="back" size={16} /> Studio</button>}
         {tab === "reglages" && <Settings places={places} email={session.user.email} />}
       </main>
 
       {selected && <PlaceSheet place={selected} onClose={() => setSelectedId(null)} />}
+      {editing && <PostEditor post={editing} destinations={studio.destinations} onClose={() => { setEditing(null); studio.reload(); }} />}
       {adding && <AddLink initial={sharedLink} onClose={() => setAdding(false)} />}
 
       <nav className="tabbar">
-        <button className={tab === "carte" ? "on" : ""} onClick={() => setTab("carte")}><Icon name="map" /><span>Carte</span></button>
-        <button className={tab === "liste" ? "on" : ""} onClick={() => setTab("liste")}><Icon name="list" /><span>Carnet</span></button>
-        <button className="add" onClick={() => setAdding(true)} aria-label="Ajouter un lien"><Icon name="plus" size={24} /></button>
-        <button className={tab === "valider" ? "on" : ""} onClick={() => setTab("valider")}>
-          <Icon name="inbox" /><span>À trier</span>
-          {suggestions.length > 0 && <b className="badge">{suggestions.length}</b>}
-        </button>
-        <button className={tab === "reglages" ? "on" : ""} onClick={() => setTab("reglages")}><Icon name="user" /><span>Moi</span></button>
+        <button className={tab === "feed" ? "on" : ""} onClick={() => setTab("feed")}><Icon name="grid" /><span>Feed</span></button>
+        <button className={tab === "destinations" || PLACE_TABS.includes(tab) ? "on" : ""} onClick={() => setTab("destinations")}><Icon name="pin" /><span>Destinations</span></button>
+        <button className="add" onClick={() => setEditing({})} aria-label="Nouveau post"><Icon name="plus" size={24} /></button>
+        <button className={tab === "calendrier" ? "on" : ""} onClick={() => setTab("calendrier")}><Icon name="calendar" /><span>Calendrier</span></button>
+        <button className={tab === "idees" ? "on" : ""} onClick={() => setTab("idees")}><Icon name="bulb" /><span>Idées</span></button>
       </nav>
     </div>
   );
