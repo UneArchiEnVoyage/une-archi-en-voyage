@@ -217,8 +217,8 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
                         <Photo src={p.photos[0]} label={p.title || ""} />
                       </button>
                     ) : (
-                      <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter le post n°${9 - d}`} onClick={() => onOpen({ bloc_id: b.id, destination_id: b.destination_id, position: 9 - d })}>
-                        <Icon name="plus" size={16} /><small>{9 - d}</small>
+                      <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter le post n°${d + 1}`} onClick={() => onOpen({ bloc_id: b.id, destination_id: b.destination_id, position: 9 - d })}>
+                        <Icon name="plus" size={16} /><small>{d + 1}</small>
                       </button>
                     ))}
                   </div>
@@ -261,9 +261,9 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               const bloc = blocs.find((b) => b.id === c.group);
               return (
                 <li key={key} data-key={key} className={`feed-slot ${over ? "over" : ""}`}>
-                  <button disabled={reorder} onClick={() => onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${c.num} de ce bloc`}>
+                  <button disabled={reorder} onClick={() => onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${10 - c.num} de ce bloc`}>
                     <Icon name="plus" size={18} />
-                    <small>{c.num}</small>
+                    <small>{10 - c.num}</small>
                   </button>
                 </li>
               );
