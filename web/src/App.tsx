@@ -13,6 +13,7 @@ import { Settings } from "./components/Settings";
 import { CategoryChips, Filters, applyFilters, emptyFilters, type FilterState } from "./components/Filters";
 import { PlaceStrip } from "./components/PlaceList";
 import { Icon } from "./components/Icon";
+import { GoogleExplore } from "./components/GoogleExplore";
 
 type Tab = "carte" | "liste" | "valider" | "reglages";
 
@@ -43,6 +44,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [sheetOpen, setSheetOpen] = useState(true);
+  const [explore, setExplore] = useState(false);
   const [sharedLink] = useState(readSharedLink);
   const [adding, setAdding] = useState<boolean>(Boolean(sharedLink));
 
@@ -71,7 +73,8 @@ export default function App() {
       )}
 
       <main className="content">
-        {tab === "carte" && (
+        {tab === "carte" && explore && <GoogleExplore onBack={() => setExplore(false)} />}
+        {tab === "carte" && !explore && (
           <>
             <MapView places={visible} onSelect={select} focus={selected} />
             <div className="floating-top">
@@ -84,6 +87,9 @@ export default function App() {
                 <button className="round-btn" onClick={() => setTab("reglages")} aria-label="Mon compte">
                   {(session.user.email ?? "M").slice(0, 1).toUpperCase()}
                 </button>
+              </div>
+              <div className="chips">
+                <button className="chip explore-chip" onClick={() => setExplore(true)}>Explorer sur Google Maps</button>
               </div>
               <CategoryChips places={places} value={filters} onChange={setFilters} />
             </div>

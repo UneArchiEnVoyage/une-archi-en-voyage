@@ -225,3 +225,8 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
 .result-list button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 10px 14px; cursor: pointer; }
 .result-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .or { text-align: center; color: var(--muted); font-size: 12px; margin: 4px 0; }
+
+.explore { position: absolute; inset: 0; }
+.explore iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.explore .floating-top { z-index: 6; }
+.chip.explore-chip { background: var(--olive) !important; color: var(--card) !important; }
