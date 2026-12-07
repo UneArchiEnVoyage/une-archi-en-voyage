@@ -458,3 +458,6 @@ a.feed-tile { display: block; }
 .date-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .inline-select { border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; padding: 0; }
 .hero-dates { display: block; margin-top: 4px; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; font-size: 13px !important; }
+.dest-gallery li { position: relative; }
+.dest-photo-btn { position: absolute; z-index: 2; top: 8px; right: 8px; height: 32px; min-width: 32px; padding: 0 9px; border-radius: 999px; background: rgba(255,251,248,.92); color: var(--accent); display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: 0 2px 8px rgba(63,17,22,.12); }
+.dest-photo-btn.empty { top: 0; left: 0; right: 0; height: auto; aspect-ratio: 4 / 5; border-radius: 20px; background: transparent; box-shadow: none; justify-content: center; flex-direction: column; gap: 4px; font-size: 12.5px; }

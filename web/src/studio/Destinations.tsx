@@ -104,11 +104,22 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
       <ul className="dest-gallery">
         {shown.map((d) => {
           const dp = posts.filter((p) => p.destination_id === d.id);
-          const cover = d.cover_url ?? dp.find((p) => p.photos[0])?.photos[0];
+          const cover = d.cover_url;
+          void dp;
           const se = seasonOf(d), du = durationOf(d), dates = tripDates(d);
           const sub = d.kind === "bretagne" ? d.department : d.country;
           return (
             <li key={d.id}>
+              <label className={`dest-photo-btn ${cover ? "" : "empty"}`} onClick={(e) => e.stopPropagation()} aria-label="Choisir la photo de ce dossier">
+                <Icon name="image" size={15} />{!cover && <span>Photo</span>}
+                <input type="file" accept="image/*" hidden onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  const ref = await savePhoto(f);
+                  await supabase.from("destinations").update({ cover_url: ref }).eq("id", d.id);
+                }} />
+              </label>
               <button className="dest-tile" onClick={() => setOpenId(d.id)}>
                 <span className="dest-tile-cover">{cover ? <Photo src={cover} /> : <span className="dest-tile-empty"><Icon name="pin" size={22} /></span>}</span>
                 <span className="dest-tile-text">
