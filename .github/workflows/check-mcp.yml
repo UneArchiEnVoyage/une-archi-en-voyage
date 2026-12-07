@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Appel sans clé (attendu 401 « Clé manquante ou invalide »)
+      - name: Appel sans clé sur plusieurs noms possibles
         run: |
-          curl -s -w "\nHTTP %{http_code}\n" -X POST "https://gqvlkkwcdnzqqhhnznnx.supabase.co/functions/v1/mcp" -H 'content-type: application/json' -d '{}'
+          for n in mcp MCP Mcp bcp BCP Bcp; do
+            printf "%s → " "$n"; curl -s -w " HTTP %{http_code}\n" -X POST "https://gqvlkkwcdnzqqhhnznnx.supabase.co/functions/v1/$n" -H 'content-type: application/json' -d '{}'
+          done
