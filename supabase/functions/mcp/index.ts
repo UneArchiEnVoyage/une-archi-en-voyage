@@ -1,7 +1,7 @@
 // Fonction « mcp » : la porte d'accès de ChatGPT et Claude au studio.
 //
 // C'est un serveur MCP (Model Context Protocol, transport HTTP « streamable », sans état).
-// L'adresse contient le jeton personnel :  …/functions/v1/mcp?cle=<jeton>
+// L'adresse contient le jeton personnel :  …/functions/v1/bcp?cle=<jeton>  (la fonction a été déployée sous le nom « bcp »)
 // Sans le bon jeton, rien n'est accessible. Régénérer le jeton dans l'appli coupe l'accès.
 //
 // À déployer avec « Verify JWT » désactivé (ChatGPT et Claude n'envoient pas de jeton Supabase).
