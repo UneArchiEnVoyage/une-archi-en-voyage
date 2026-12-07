@@ -87,6 +87,38 @@ function cleanPost(p: Record<string, unknown>, names: Map<string, string>, blocs
   };
 }
 
+
+// ───── Saison, durée (mêmes règles que l'appli) ─────
+const DEPARTEMENTS = ["Ille-et-Vilaine", "Côtes-d’Armor", "Finistère", "Morbihan"];
+const SAISONS = ["Printemps", "Été", "Automne", "Hiver"];
+const SUD = ["afrique du sud", "argentine", "australie", "bolivie", "botswana", "brésil", "bresil", "chili", "fidji", "lesotho", "madagascar", "malawi", "maurice", "mozambique", "namibie", "nouvelle-zélande", "nouvelle-zelande", "paraguay", "pérou", "perou", "polynésie", "polynesie", "réunion", "reunion", "mayotte", "nouvelle-calédonie", "nouvelle-caledonie", "samoa", "tonga", "uruguay", "zambie", "zimbabwe", "eswatini", "angola", "tanzanie", "seychelles", "vanuatu", "indonésie", "indonesie"];
+function hemisphere(x: Record<string, unknown>) {
+  if (x.hemisphere) return x.hemisphere as string;
+  const hay = `${x.country ?? ""} ${x.name ?? ""}`.toLowerCase();
+  return SUD.some((c) => hay.includes(c)) ? "sud" : "nord";
+}
+function saison(x: Record<string, unknown>): string | null {
+  if (!x.start_date) return null;
+  const a = new Date(`${x.start_date}T12:00:00Z`).getTime();
+  const b = x.end_date ? new Date(`${x.end_date}T12:00:00Z`).getTime() : a;
+  const m = new Date((a + b) / 2).getUTCMonth();
+  const n = m <= 1 || m === 11 ? "Hiver" : m <= 4 ? "Printemps" : m <= 7 ? "Été" : "Automne";
+  if (hemisphere(x) === "nord") return n;
+  return ({ Hiver: "Été", Printemps: "Automne", "Été": "Hiver", Automne: "Printemps" } as Record<string, string>)[n];
+}
+function duree(x: Record<string, unknown>): number | null {
+  if (!x.start_date || !x.end_date) return null;
+  return Math.round((new Date(x.end_date as string).getTime() - new Date(x.start_date as string).getTime()) / 86400000) + 1;
+}
+function normDep(v: unknown): string | null {
+  const t = str(v);
+  if (!t) return null;
+  const k = t.toLowerCase().replace(/['’\s-]/g, "");
+  const hit = DEPARTEMENTS.find((d) => d.toLowerCase().replace(/['’\s-]/g, "") === k);
+  if (!hit) throw new Error(`Département inconnu. Choix : ${DEPARTEMENTS.join(", ")}.`);
+  return hit;
+}
+
 const tools: Tool[] = [
   {
     name: "lister_posts",
@@ -114,19 +146,36 @@ const tools: Tool[] = [
   {
     name: "lister_destinations",
     title: "Lister les destinations",
-    description: "Liste les destinations (blocs éditoriaux : voyages, escapades, Bretagne secrète) avec le lien de la liste Google Maps et le nombre de posts.",
-    inputSchema: obj({}),
-    async run(uid) {
+    description: "Liste les destinations avec catégorie (voyage, escapade = Escapades & découvertes, bretagne = Bretagne secrète), département breton, dates, durée, saison (selon l'hémisphère), statut, lien de liste Google Maps et nombre de posts. Filtres cumulables et tri facultatifs.",
+    inputSchema: obj({
+      categorie: { type: "string", enum: ["voyage", "escapade", "bretagne"] },
+      departement: { type: "string", enum: ["Ille-et-Vilaine", "Côtes-d’Armor", "Finistère", "Morbihan"] },
+      saison: { type: "string", enum: ["Printemps", "Été", "Automne", "Hiver"] },
+      statut: { type: "string", enum: ["a_venir", "en_cours", "termine"] },
+      tri: { type: "string", enum: ["date", "alpha", "saison"], description: "date = plus récent d'abord" },
+    }),
+    async run(uid, a) {
       const [{ data: d }, { data: p }] = await Promise.all([
-        db.from("destinations").select("*").eq("user_id", uid).order("created_at"),
+        db.from("destinations").select("*").eq("user_id", uid),
         db.from("posts").select("destination_id,status").eq("user_id", uid),
       ]);
-      return (d ?? []).map((x) => ({
-        id: x.id, nom: x.name, pays: x.country, type: x.kind, statut: x.status, liste_google_maps: x.maps_list_url, notes: x.notes,
+      let list = (d ?? []).map((x) => ({
+        id: x.id, nom: x.name, pays: x.country, categorie: x.kind, departement: x.department ?? null,
+        date_debut: x.start_date ?? null, date_fin: x.end_date ?? null, duree_jours: duree(x), saison: saison(x),
+        hemisphere: hemisphere(x), statut: x.status, liste_google_maps: x.maps_list_url, notes: x.notes,
         photo_de_couverture: x.cover_url ? "oui" : "non",
         posts: (p ?? []).filter((y) => y.destination_id === x.id).length,
         posts_publies: (p ?? []).filter((y) => y.destination_id === x.id && y.status === "publie").length,
       }));
+      if (a.categorie) list = list.filter((x) => x.categorie === a.categorie);
+      if (a.departement) list = list.filter((x) => x.departement === normDep(a.departement));
+      if (a.saison) list = list.filter((x) => x.saison === a.saison);
+      if (a.statut) list = list.filter((x) => x.statut === a.statut);
+      const byDate = (x: typeof list[0], y: typeof list[0]) => (y.date_debut ?? "").localeCompare(x.date_debut ?? "") || x.nom.localeCompare(y.nom, "fr");
+      if (a.tri === "alpha") list.sort((x, y) => x.nom.localeCompare(y.nom, "fr"));
+      else if (a.tri === "saison") list.sort((x, y) => ((SAISONS.indexOf(x.saison ?? "") + 10) % 10) - ((SAISONS.indexOf(y.saison ?? "") + 10) % 10) || byDate(x, y));
+      else list.sort(byDate);
+      return list;
     },
   },
   {
@@ -309,12 +358,19 @@ const tools: Tool[] = [
     inputSchema: obj({
       nom: { type: "string" }, pays: { type: "string" }, type: { type: "string", enum: ["voyage", "escapade", "bretagne"] },
       liste_google_maps: { type: "string" }, notes: { type: "string" },
+      departement: { type: "string", enum: ["Ille-et-Vilaine", "Côtes-d’Armor", "Finistère", "Morbihan"] },
+      date_debut: { type: "string", description: "AAAA-MM-JJ" }, date_fin: { type: "string", description: "AAAA-MM-JJ" },
+      statut: { type: "string", enum: ["a_venir", "en_cours", "termine"] },
+      hemisphere: { type: "string", enum: ["nord", "sud"], description: "Seulement pour corriger le calcul automatique" },
     }, ["nom"]),
     async run(uid, a) {
       const { data, error } = await db.from("destinations").insert({
         user_id: uid, name: str(a.nom), country: str(a.pays) ?? null, kind: str(a.type) ?? "voyage",
         maps_list_url: str(a.liste_google_maps) ?? null, notes: str(a.notes) ?? null,
+        department: normDep(a.departement), start_date: str(a.date_debut) ?? null, end_date: str(a.date_fin) ?? null,
+        status: str(a.statut) ?? "a_venir", hemisphere: str(a.hemisphere) ?? null,
       }).select("id").single();
+      if (!error) await db.from("blocs").insert({ user_id: uid, name: `${str(a.nom)} bloc 01`, destination_id: data.id });
       if (error) throw error;
       return { ok: true, id: data.id };
     },
@@ -412,8 +468,8 @@ const tools: Tool[] = [
   },
   {
     name: "modifier_destination", title: "Modifier une destination", write: true,
-    description: "Modifie une destination (nom, pays, type, statut, lien de liste Google Maps, notes).",
-    inputSchema: obj({ destination: { type: "string", description: "Nom actuel" }, nom: { type: "string" }, pays: { type: "string" }, type: { type: "string", enum: ["voyage", "escapade", "bretagne"] }, statut: { type: "string", enum: ["a_venir", "en_cours", "termine"] }, liste_google_maps: { type: "string" }, notes: { type: "string" } }, ["destination"]),
+    description: "Modifie une destination (nom, pays, catégorie, statut, département breton, dates de début et de fin, hémisphère, lien de liste Google Maps, notes). La durée et la saison se recalculent seules.",
+    inputSchema: obj({ destination: { type: "string", description: "Nom actuel" }, nom: { type: "string" }, pays: { type: "string" }, type: { type: "string", enum: ["voyage", "escapade", "bretagne"] }, statut: { type: "string", enum: ["a_venir", "en_cours", "termine"] }, liste_google_maps: { type: "string" }, notes: { type: "string" }, departement: { type: "string", enum: ["Ille-et-Vilaine", "Côtes-d’Armor", "Finistère", "Morbihan"] }, date_debut: { type: "string", description: "AAAA-MM-JJ, vide pour effacer" }, date_fin: { type: "string", description: "AAAA-MM-JJ, vide pour effacer" }, hemisphere: { type: "string", enum: ["nord", "sud", "auto"] } }, ["destination"]),
     async run(uid, a) {
       const did = await destinationId(uid, a.destination);
       const patch: Record<string, unknown> = {};
@@ -423,6 +479,10 @@ const tools: Tool[] = [
       if (a.statut !== undefined) patch.status = a.statut;
       if (a.liste_google_maps !== undefined) patch.maps_list_url = str(a.liste_google_maps) ?? null;
       if (a.notes !== undefined) patch.notes = str(a.notes) ?? null;
+      if (a.departement !== undefined) patch.department = normDep(a.departement);
+      if (a.date_debut !== undefined) patch.start_date = str(a.date_debut) ?? null;
+      if (a.date_fin !== undefined) patch.end_date = str(a.date_fin) ?? null;
+      if (a.hemisphere !== undefined) patch.hemisphere = a.hemisphere === "auto" ? null : a.hemisphere;
       const { error } = await db.from("destinations").update(patch).eq("user_id", uid).eq("id", did!);
       if (error) throw error;
       return { ok: true };
@@ -513,7 +573,7 @@ async function handle(msg: Rpc, uid: string) {
       return ok({
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "une-archi-en-voyage", title: "Une archi en voyage", version: "1.1.0" },
+        serverInfo: { name: "une-archi-en-voyage", title: "Une archi en voyage", version: "1.2.0" },
         instructions: INSTRUCTIONS,
       });
     }

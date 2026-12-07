@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
-import { DEST_KINDS, shortDate, statusLabel, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
+import { DEPARTMENTS, DEST_KINDS, DEST_STATUSES, SEASONS, durationOf, seasonOf, shortDate, statusLabel, tripDates, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
 import { savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
@@ -20,6 +20,27 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Partial<Destination> | null>(null);
   const open = destinations.find((d) => d.id === openId);
+  const [cat, setCat] = useState<string>("tous");
+  const [dep, setDep] = useState<string>("tous");
+  const [season, setSeason] = useState<string>("toutes");
+  const [status, setStatus] = useState<string>("tous");
+  const [sort, setSort] = useState<"date" | "alpha" | "saison">("date");
+
+  const shown = useMemo(() => {
+    const list = destinations.filter((d) =>
+      (cat === "tous" || d.kind === cat) &&
+      (dep === "tous" || d.department === dep) &&
+      (season === "toutes" || seasonOf(d) === season) &&
+      (status === "tous" || d.status === status));
+    const byDate = (a: Destination, b: Destination) => (b.start_date ?? "").localeCompare(a.start_date ?? "") || a.name.localeCompare(b.name, "fr");
+    if (sort === "alpha") return list.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    if (sort === "saison") return list.sort((a, b) => {
+      const ia = SEASONS.indexOf(seasonOf(a) ?? ("" as never)), ib = SEASONS.indexOf(seasonOf(b) ?? ("" as never));
+      return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib) || byDate(a, b);
+    });
+    return list.sort(byDate);
+  }, [destinations, cat, dep, season, status, sort]);
+  const showDep = cat === "bretagne" || cat === "tous";
 
   if (open) {
     return (
@@ -44,19 +65,56 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
         <Icon name="map" /> <span><b>Ma carte des lieux</b><small>Vos adresses enregistrées dans l'appli</small></span>
       </button>
 
+      <div className="chips studio-chips">
+        {[{ id: "tous", label: "Toutes mes destinations" }, ...DEST_KINDS].map((k) => (
+          <button key={k.id} className={`chip ${cat === k.id ? "on" : ""}`} onClick={() => { setCat(k.id); if (k.id !== "bretagne" && k.id !== "tous") setDep("tous"); }}>{k.label}</button>
+        ))}
+      </div>
+      {cat === "bretagne" && (
+        <div className="chips studio-chips sub-chips">
+          {["tous", ...DEPARTMENTS].map((x) => (
+            <button key={x} className={`chip ${dep === x ? "on" : ""}`} onClick={() => setDep(x)}>{x === "tous" ? "Tous les départements" : x}</button>
+          ))}
+        </div>
+      )}
+      <div className="dest-filters">
+        {showDep && cat !== "bretagne" && (
+          <select value={dep} onChange={(e) => setDep(e.target.value)} aria-label="Département">
+            <option value="tous">Département</option>
+            {DEPARTMENTS.map((x) => <option key={x}>{x}</option>)}
+          </select>
+        )}
+        <select value={season} onChange={(e) => setSeason(e.target.value)} aria-label="Saison">
+          <option value="toutes">Saison</option>
+          {SEASONS.map((x) => <option key={x}>{x}</option>)}
+        </select>
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Statut du voyage">
+          <option value="tous">Statut</option>
+          {DEST_STATUSES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Trier">
+          <option value="date">Tri : date du voyage</option>
+          <option value="alpha">Tri : A → Z</option>
+          <option value="saison">Tri : saison</option>
+        </select>
+      </div>
+
       {destinations.length === 0 && <p className="empty">Créez votre première destination (un voyage, une escapade, un coin de Bretagne) pour y ranger vos posts.</p>}
-      <ul className="dest-list">
-        {destinations.map((d) => {
+      {destinations.length > 0 && shown.length === 0 && <p className="empty">Aucune destination ne correspond à ces filtres.</p>}
+      <ul className="dest-gallery">
+        {shown.map((d) => {
           const dp = posts.filter((p) => p.destination_id === d.id);
           const cover = d.cover_url ?? dp.find((p) => p.photos[0])?.photos[0];
+          const se = seasonOf(d), du = durationOf(d), dates = tripDates(d);
+          const sub = d.kind === "bretagne" ? d.department : d.country;
           return (
             <li key={d.id}>
-              <button className="dest-card" onClick={() => setOpenId(d.id)}>
-                <span className="dest-cover">{cover ? <Photo src={cover} /> : <Icon name="pin" size={28} />}</span>
-                <span className="dest-text">
-                  <small>{DEST_KINDS.find((k) => k.id === d.kind)?.label}{d.country ? ` · ${d.country}` : ""}</small>
+              <button className="dest-tile" onClick={() => setOpenId(d.id)}>
+                <span className="dest-tile-cover">{cover ? <Photo src={cover} /> : <span className="dest-tile-empty"><Icon name="pin" size={22} /></span>}</span>
+                <span className="dest-tile-text">
                   <b>{d.name}</b>
-                  <small>{dp.length} post{dp.length > 1 ? "s" : ""} · {dp.filter((p) => p.status === "publie").length} publié{dp.filter((p) => p.status === "publie").length > 1 ? "s" : ""}</small>
+                  <small>{[sub && sub === sub.toUpperCase() ? sub.charAt(0) + sub.slice(1).toLowerCase() : sub, se].filter(Boolean).join(" · ")}</small>
+                  {dates && <small>{dates}{du ? ` · ${du} j` : ""}</small>}
                 </span>
               </button>
             </li>
@@ -117,8 +175,9 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         <button className="icon-btn hero-btn left" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
         <button className="btn small hero-btn right" onClick={onEdit}>Modifier</button>
         <div className="dest-hero-text">
-          <small>{DEST_KINDS.find((k) => k.id === d.kind)?.label}{d.country ? ` · ${d.country}` : ""}</small>
+          <small>{[DEST_KINDS.find((k) => k.id === d.kind)?.label, d.kind === "bretagne" ? d.department : d.country].filter(Boolean).join(" · ")}</small>
           <h1>{d.name}</h1>
+          {d.start_date && <small className="hero-dates">{[tripDates(d), durationOf(d) && `${durationOf(d)} jours`, seasonOf(d)].filter(Boolean).join(" · ")}</small>}
         </div>
       </div>
 
@@ -219,7 +278,13 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
   async function save() {
     if (!d.name?.trim()) return setError("Donnez un nom à la destination.");
     setBusy(true);
-    const row = { name: d.name.trim(), country: d.country || null, kind: d.kind, status: d.status, cover_url: d.cover_url || null, maps_list_url: d.maps_list_url?.trim() || null, notes: d.notes || null };
+    if (d.start_date && d.end_date && d.end_date < d.start_date) { setBusy(false); return setError("La date de fin est avant la date de début."); }
+    const row = {
+      name: d.name.trim(), country: d.country || null, kind: d.kind, status: d.status, cover_url: d.cover_url || null,
+      maps_list_url: d.maps_list_url?.trim() || null, notes: d.notes || null,
+      department: d.kind === "bretagne" ? d.department ?? null : null,
+      start_date: d.start_date || null, end_date: d.end_date || null, hemisphere: d.hemisphere ?? null,
+    };
     let error;
     if (d.id) ({ error } = await supabase.from("destinations").update(row).eq("id", d.id));
     else {
@@ -245,7 +310,32 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
         <h2>{d.id ? "Modifier" : "Nouvelle destination"}</h2>
         <label className="field"><span>Nom</span><input value={d.name ?? ""} onChange={(e) => set({ name: e.target.value })} placeholder="Stockholm" /></label>
         <label className="field"><span>Pays</span><input value={d.country ?? ""} onChange={(e) => set({ country: e.target.value })} placeholder="Suède" /></label>
-        <div className="segmented">{DEST_KINDS.map((k) => <button key={k.id} className={d.kind === k.id ? "on" : ""} onClick={() => set({ kind: k.id })}>{k.label}</button>)}</div>
+        <div className="field"><span>Catégorie</span>
+          <div className="segmented three">{DEST_KINDS.map((k) => <button key={k.id} className={d.kind === k.id ? "on" : ""} onClick={() => set({ kind: k.id })}>{k.label}</button>)}</div>
+        </div>
+        {d.kind === "bretagne" && (
+          <label className="field"><span>Département</span>
+            <select value={d.department ?? ""} onChange={(e) => set({ department: (e.target.value || null) as Destination["department"] })}>
+              <option value="">—</option>
+              {DEPARTMENTS.map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="date-pair">
+          <label className="field"><span>Début</span><input type="date" value={d.start_date ?? ""} onChange={(e) => set({ start_date: e.target.value || null })} /></label>
+          <label className="field"><span>Fin</span><input type="date" value={d.end_date ?? ""} onChange={(e) => set({ end_date: e.target.value || null })} /></label>
+        </div>
+        {d.start_date && (
+          <p className="hint">
+            {[durationOf(d as Destination) && `${durationOf(d as Destination)} jours`, seasonOf({ hemisphere: d.hemisphere ?? null, country: d.country ?? null, name: d.name ?? "", start_date: d.start_date, end_date: d.end_date ?? null })].filter(Boolean).join(" · ")}
+            {" "}<select className="inline-select" value={d.hemisphere ?? ""} onChange={(e) => set({ hemisphere: (e.target.value || null) as Destination["hemisphere"] })} aria-label="Hémisphère">
+              <option value="">hémisphère auto</option><option value="nord">hémisphère nord</option><option value="sud">hémisphère sud</option>
+            </select>
+          </p>
+        )}
+        <div className="field"><span>Statut du voyage</span>
+          <div className="segmented three">{DEST_STATUSES.map((x) => <button key={x.id} className={d.status === x.id ? "on" : ""} onClick={() => set({ status: x.id })}>{x.label}</button>)}</div>
+        </div>
         <label className="field"><span>Lien de votre liste Google Maps</span>
           <input value={d.maps_list_url ?? ""} onChange={(e) => set({ maps_list_url: e.target.value })} placeholder="https://maps.app.goo.gl/…" inputMode="url" />
           <small className="hint">Dans Google Maps : Enregistrés → votre liste → Partager → Copier le lien.</small>
