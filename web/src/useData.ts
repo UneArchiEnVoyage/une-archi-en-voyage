@@ -27,9 +27,15 @@ export function useData(userId: string | undefined) {
     reload();
     const channel = supabase
       .channel("archi-sync")
-      .on("postgres_changes", { event: "*", schema: "public", table: "places", filter: `user_id=eq.${userId}` }, reload)
-      .on("postgres_changes", { event: "*", schema: "public", table: "suggestions", filter: `user_id=eq.${userId}` }, reload)
+      // Ajouts et modifications : filtrés sur le compte. Suppressions : Supabase ne transmet que
+      // l'identifiant, donc on écoute sans filtre et on recharge (la requête ne lit que nos lignes).
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "places", filter: `user_id=eq.${userId}` }, reload)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "places", filter: `user_id=eq.${userId}` }, reload)
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "places" }, reload)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "suggestions", filter: `user_id=eq.${userId}` }, reload)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "suggestions", filter: `user_id=eq.${userId}` }, reload)
       .on("postgres_changes", { event: "*", schema: "public", table: "shares", filter: `user_id=eq.${userId}` }, reload)
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "shares" }, reload)
       .subscribe();
     const onFocus = () => reload();
     window.addEventListener("focus", onFocus);

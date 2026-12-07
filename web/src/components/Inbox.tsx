@@ -19,7 +19,7 @@ function friendlyError(e: string | null): string {
   return e.length > 140 ? "l'analyse a échoué." : e;
 }
 
-export function Inbox({ suggestions, shares, places }: { suggestions: Suggestion[]; shares: Share[]; places: Place[] }) {
+export function Inbox({ suggestions, shares, places, reload }: { suggestions: Suggestion[]; shares: Share[]; places: Place[]; reload: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const shareById = new Map(shares.map((s) => [s.id, s]));
   const placeById = new Map(places.map((p) => [p.id, p]));
@@ -38,9 +38,10 @@ export function Inbox({ suggestions, shares, places }: { suggestions: Suggestion
     });
     if (!error) await supabase.from("suggestions").update({ status: "accepte" }).eq("id", s.id);
     setBusy(null);
+    reload();
   }
 
-  const reject = (s: Suggestion) => supabase.from("suggestions").update({ status: "refuse" }).eq("id", s.id);
+  const reject = async (s: Suggestion) => { await supabase.from("suggestions").update({ status: "refuse" }).eq("id", s.id); reload(); };
 
   return (
     <section className="page">
@@ -58,8 +59,8 @@ export function Inbox({ suggestions, shares, places }: { suggestions: Suggestion
         <div key={s.id} className="notice error">
           <span className="notice-text">{platformLabel(s.platform)} : {friendlyError(s.error)}</span>
           <span className="notice-actions">
-            <button className="btn ghost small" onClick={async () => { await supabase.from("shares").delete().eq("id", s.id); await sendLink(s.url); }}>Réessayer</button>
-            <button className="link-btn" onClick={() => supabase.from("shares").delete().eq("id", s.id)}>Masquer</button>
+            <button className="btn ghost small" onClick={async () => { await supabase.from("shares").delete().eq("id", s.id); reload(); await sendLink(s.url); reload(); }}>Réessayer</button>
+            <button className="link-btn" onClick={async () => { await supabase.from("shares").delete().eq("id", s.id); reload(); }}>Masquer</button>
           </span>
         </div>
       ))}

@@ -40,7 +40,7 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const { places, suggestions, shares } = useData(session?.user.id);
+  const { places, suggestions, shares, reload } = useData(session?.user.id);
   const visible = useMemo(() => applyFilters(places, filters), [places, filters]);
   const selected = places.find((p) => p.id === selectedId) ?? null;
   const select = useCallback((p: Place) => setSelectedId(p.id), []);
@@ -73,7 +73,7 @@ export default function App() {
           </>
         )}
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
-        {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} />}
+        {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} reload={reload} />}
         {tab === "reglages" && <Settings places={places} email={session.user.email} />}
       </main>
 
