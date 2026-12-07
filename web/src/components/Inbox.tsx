@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../supabase";
+import { sendLink } from "./AddLink";
 import { CATEGORIES, categoryOf, platformLabel, type Place, type Share, type Suggestion } from "../model";
 import { CategoryIcon, Icon } from "./Icon";
 
@@ -9,6 +10,14 @@ const SHARE_STATUS: Record<Share["status"], string> = {
   termine: "Terminé",
   erreur: "Échec",
 };
+
+function friendlyError(e: string | null): string {
+  if (!e) return "l'analyse n'a pas abouti.";
+  if (/saturé|503|UNAVAILABLE|429|RESOURCE_EXHAUSTED/i.test(e)) return "l'IA est saturée pour le moment. Réessayez dans quelques minutes.";
+  if (/inaccessible/i.test(e)) return "la publication n'a pas pu être récupérée (privée, supprimée ou bloquée).";
+  if (/Aucun lieu/i.test(e)) return "aucun lieu identifiable dans cette publication.";
+  return e.length > 140 ? "l'analyse a échoué." : e;
+}
 
 export function Inbox({ suggestions, shares, places }: { suggestions: Suggestion[]; shares: Share[]; places: Place[] }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,8 +56,11 @@ export function Inbox({ suggestions, shares, places }: { suggestions: Suggestion
       ))}
       {failed.map((s) => (
         <div key={s.id} className="notice error">
-          {platformLabel(s.platform)} : {s.error ?? "analyse impossible"}.{" "}
-          <a href={s.url} target="_blank" rel="noreferrer">Ouvrir le lien</a>
+          <span className="notice-text">{platformLabel(s.platform)} : {friendlyError(s.error)}</span>
+          <span className="notice-actions">
+            <button className="btn ghost small" onClick={async () => { await supabase.from("shares").delete().eq("id", s.id); await sendLink(s.url); }}>Réessayer</button>
+            <button className="link-btn" onClick={() => supabase.from("shares").delete().eq("id", s.id)}>Masquer</button>
+          </span>
         </div>
       ))}
 

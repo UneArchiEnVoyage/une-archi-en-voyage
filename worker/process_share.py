@@ -384,10 +384,10 @@ Réponds uniquement en JSON : {{"places": [{{
 }}]}}"""
 
 
-def pick_model(client) -> str:
-    """Choisit le modèle « Flash » le plus récent disponible pour cette clé (les noms changent souvent)."""
+def pick_models(client) -> list[str]:
+    """Modèles « Flash » disponibles pour cette clé, du meilleur au moins bon (les noms changent souvent)."""
     if GEMINI_MODEL:
-        return GEMINI_MODEL
+        return [GEMINI_MODEL]
     names = []
     for m in client.models.list():
         name = (m.name or "").removeprefix("models/")
@@ -399,9 +399,9 @@ def pick_model(client) -> str:
         return ("preview" not in n, float(nums[0]) if nums else 0, -len(n))
     if not names:
         raise RuntimeError("Aucun modèle Gemini Flash disponible pour cette clé")
-    best = sorted(names, key=version)[-1]
-    print("Modèle Gemini :", best)
-    return best
+    ordered = sorted(names, key=version, reverse=True)
+    print("Modèles Gemini disponibles :", ", ".join(ordered))
+    return ordered
 
 
 def gemini_places(media: Media) -> list[dict]:
@@ -409,7 +409,7 @@ def gemini_places(media: Media) -> list[dict]:
     from google.genai import types
 
     client = genai.Client(api_key=GEMINI_KEY)
-    model = pick_model(client)
+    models = pick_models(client)
     parts: list = []
     uploaded = []
     if media.video:
@@ -426,11 +426,29 @@ def gemini_places(media: Media) -> list[dict]:
         author=media.author or "—", location=media.location_tag or "—",
     ))
     try:
-        resp = client.models.generate_content(
-            model=model,
-            contents=parts,
-            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
-        )
+        resp, last_error = None, None
+        # Gemini gratuit est parfois saturé : on réessaie, puis on passe au modèle suivant.
+        for model in models[:3]:
+            for attempt in range(3):
+                try:
+                    resp = client.models.generate_content(
+                        model=model,
+                        contents=parts,
+                        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+                    )
+                    print("Réponse de", model)
+                    break
+                except Exception as e:  # 503 saturé, 429 quota, 500 erreur passagère
+                    last_error = e
+                    msg = str(e)
+                    print(f"{model}, essai {attempt + 1} :", msg[:200])
+                    if not any(code in msg for code in ("503", "429", "500", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+                        break
+                    time.sleep(10 * (attempt + 1))
+            if resp is not None:
+                break
+        if resp is None:
+            raise RuntimeError("Gemini est saturé pour le moment, réessayez dans quelques minutes") from last_error
         data = json.loads(resp.text or "{}")
     finally:
         for f in uploaded:  # ne rien laisser chez Google
