@@ -1,5 +1,5 @@
 // Service worker minimal : rend l'application installable et garde l'interface en cache.
-const CACHE = "archi-v1";
+const CACHE = "archi-v2";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./manifest.webmanifest", "./icon.svg"])));
