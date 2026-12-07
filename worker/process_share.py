@@ -296,6 +296,8 @@ def fetch_media(url: str, workdir: Path) -> Media:
     m = Media()
     info_cmd = ["yt-dlp", "--dump-single-json", "--no-warnings", "--no-playlist", url]
     res = subprocess.run(info_cmd, capture_output=True, text=True, timeout=120)
+    if res.returncode != 0:
+        print("yt-dlp (infos) :", res.stderr.strip()[-800:])
     if res.returncode == 0 and res.stdout.strip():
         info = json.loads(res.stdout)
         m.caption = info.get("description") or ""
@@ -306,12 +308,32 @@ def fetch_media(url: str, workdir: Path) -> Media:
 
     dl = ["yt-dlp", "--no-warnings", "--no-playlist", "-f", "b[height<=720]/bv*[height<=720]+ba/b",
           "--merge-output-format", "mp4", "-o", str(workdir / "media.%(ext)s"), url]
-    subprocess.run(dl, capture_output=True, text=True, timeout=300)
+    res = subprocess.run(dl, capture_output=True, text=True, timeout=300)
+    if res.returncode != 0:
+        print("yt-dlp (vidéo) :", res.stderr.strip()[-800:])
     for p in sorted(workdir.iterdir()):
         if p.suffix.lower() in (".mp4", ".webm", ".mov", ".mkv"):
             m.video = p
         elif p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
             m.images.append(p)
+
+    # Secours TikTok : le service public oEmbed donne la légende et la miniature.
+    if not (m.caption or m.video) and "tiktok.com" in url:
+        try:
+            r = HTTP.get("https://www.tiktok.com/oembed", params={"url": url}, timeout=30)
+            print("oEmbed TikTok :", r.status_code)
+            if r.ok:
+                o = r.json()
+                m.caption = o.get("title") or ""
+                m.author = o.get("author_name") or ""
+                thumb = o.get("thumbnail_url")
+                if thumb:
+                    img = workdir / "miniature.jpg"
+                    img.write_bytes(HTTP.get(thumb, timeout=30).content)
+                    m.images.append(img)
+        except Exception as e:
+            print("oEmbed TikTok indisponible :", e)
+    print(f"Récupéré : légende={len(m.caption)} car., vidéo={'oui' if m.video else 'non'}, images={len(m.images)}")
     return m
 
 
