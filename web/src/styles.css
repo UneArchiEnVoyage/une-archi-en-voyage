@@ -461,3 +461,12 @@ a.feed-tile { display: block; }
 .dest-gallery li { position: relative; }
 .dest-photo-btn { position: absolute; z-index: 2; top: 8px; right: 8px; height: 32px; min-width: 32px; padding: 0 9px; border-radius: 999px; background: rgba(255,251,248,.92); color: var(--accent); display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: 0 2px 8px rgba(63,17,22,.12); }
 .dest-photo-btn.empty { top: 0; left: 0; right: 0; height: auto; aspect-ratio: 4 / 5; border-radius: 20px; background: transparent; box-shadow: none; justify-content: center; flex-direction: column; gap: 4px; font-size: 12.5px; }
+/* Mood board */
+.mood-add { cursor: pointer; }
+.mood { columns: 3 110px; column-gap: 6px; }
+.mood-item { display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; background: #EFE3DC; border-radius: 12px; overflow: hidden; break-inside: avoid; cursor: zoom-in; position: relative; min-height: 60px; }
+.mood-item img { display: block; width: 100%; height: auto; position: static !important; }
+.mood-zoom { position: fixed; inset: 0; z-index: 60; background: rgba(63,17,22,.88); display: grid; place-items: center; padding: 20px 16px calc(90px + env(safe-area-inset-bottom)); }
+.mood-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; position: static !important; }
+.mood-zoom-bar { position: absolute; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; }
+.mood-zoom-bar .btn.ghost { background: rgba(255,251,248,.92); }

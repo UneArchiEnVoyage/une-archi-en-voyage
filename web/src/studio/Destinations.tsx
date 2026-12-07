@@ -5,6 +5,7 @@ import { DEPARTMENTS, DEST_KINDS, DEST_STATUSES, SEASONS, durationOf, seasonOf, 
 import { savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
+import { MoodBoard } from "./MoodBoard";
 
 interface Props {
   destinations: Destination[];
@@ -234,6 +235,8 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           </>
         )}
         {!current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Créer le premier bloc</button>}
+
+        <MoodBoard destId={d.id} />
 
         <div className="section-row"><h3>Idées</h3><span className="muted">{ideas.length}</span></div>
         {ideas.length === 0 ? <p className="hint">Ajoutez des idées depuis l'onglet Idées.</p> : (

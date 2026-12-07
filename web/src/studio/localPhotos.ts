@@ -93,3 +93,11 @@ async function shrink(file: File, max = 1600): Promise<Blob> {
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("jpeg"))), "image/jpeg", 0.84));
 }
+
+/* ───── Mood board d'une destination : liste de photos gardée sur cet appareil ───── */
+export async function getBoard(destId: string): Promise<string[]> {
+  return (await tx<string[] | undefined>("readonly", (s) => s.get(`board:${destId}`)).catch(() => undefined)) ?? [];
+}
+export async function setBoard(destId: string, refs: string[]) {
+  await tx("readwrite", (s) => s.put(refs, `board:${destId}`));
+}
