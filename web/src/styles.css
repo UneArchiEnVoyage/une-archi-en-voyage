@@ -399,3 +399,26 @@ a.feed-tile { display: block; }
 .nine-cell .feed-empty { font-size: 13px; }
 .nine-cell.empty { background: transparent; outline: 1.5px dashed var(--sand); outline-offset: -2px; cursor: default; }
 .nine-cell.empty.add { cursor: pointer; color: var(--accent); }
+
+/* Organiser : en-tête de bloc avec flèches, cases à venir en croisillon */
+.feed-label { align-items: center !important; }
+.feed-label > div:first-child { display: grid; }
+.feed-label .bloc-arrows button { width: 34px; height: 34px; font-size: 16px; }
+.feed-slot {
+  border: 0 !important;
+  outline: 1px solid var(--sand); outline-offset: -1px;
+  background:
+    linear-gradient(to top right, transparent calc(50% - 0.6px), var(--sand) 50%, transparent calc(50% + 0.6px)),
+    linear-gradient(to top left, transparent calc(50% - 0.6px), var(--sand) 50%, transparent calc(50% + 0.6px)),
+    var(--card);
+}
+.feed-slot button { background: var(--card) !important; width: 42px !important; height: 42px !important; border-radius: 50%; box-shadow: var(--shadow); }
+.feed-slot.over { background: #EFE3DC; }
+.nine-cell.empty {
+  outline: 1px solid var(--sand); outline-offset: -1px;
+  background:
+    linear-gradient(to top right, transparent calc(50% - 0.6px), var(--sand) 50%, transparent calc(50% + 0.6px)),
+    linear-gradient(to top left, transparent calc(50% - 0.6px), var(--sand) 50%, transparent calc(50% + 0.6px)),
+    var(--card);
+}
+.nine-cell.empty.add svg { background: var(--card); border-radius: 50%; padding: 10px; box-sizing: content-box; box-shadow: var(--shadow); }

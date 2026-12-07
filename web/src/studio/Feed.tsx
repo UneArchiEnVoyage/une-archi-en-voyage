@@ -183,8 +183,19 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               const g = c.group;
               return (
                 <li key={`l-${g.key}`} className="feed-label">
-                  <b>{g.bloc ? g.bloc.name : "À ranger dans un bloc"}</b>
-                  <span>{g.bloc ? `${destName(g.bloc.destination_id) ?? ""} · ${g.posts.length}/9` : `${g.posts.length} post${g.posts.length > 1 ? "s" : ""}`}</span>
+                  <div>
+                    <b>{g.bloc ? g.bloc.name : "À ranger dans un bloc"}</b>
+                    <span>{g.bloc ? `${destName(g.bloc.destination_id) ?? ""} · ${g.posts.length}/9` : `${g.posts.length} post${g.posts.length > 1 ? "s" : ""}`}</span>
+                  </div>
+                  {g.bloc && (() => {
+                    const i = sortedBlocs.findIndex((b) => b.id === g.bloc!.id);
+                    return (
+                      <div className="bloc-arrows">
+                        <button aria-label="Monter le bloc" disabled={i <= 0} onClick={() => moveBloc(g.bloc!.id, -1)}>↑</button>
+                        <button aria-label="Descendre le bloc" disabled={i === sortedBlocs.length - 1} onClick={() => moveBloc(g.bloc!.id, 1)}>↓</button>
+                      </div>
+                    );
+                  })()}
                 </li>
               );
             }
