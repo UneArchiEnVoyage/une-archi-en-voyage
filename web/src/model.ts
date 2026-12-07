@@ -59,18 +59,18 @@ export interface Category {
 }
 
 export const CATEGORIES: Category[] = [
-  { id: "architecture", label: "Architecture", color: "#1F1D1A", icon: "M4 20V10l8-6 8 6v10M9 20v-6h6v6" },
-  { id: "hotel", label: "Hôtels", color: "#7A5C3E", icon: "M3 18V8M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01" },
-  { id: "cafe", label: "Cafés", color: "#9C6B4E", icon: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M11 3v3" },
-  { id: "restaurant", label: "Restaurants", color: "#B4653E", icon: "M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 21V3c-2 1.5-3 4-3 7h3" },
-  { id: "bar", label: "Bars", color: "#8E4B5A", icon: "M5 4h14l-7 8zM12 12v8M8 20h8" },
-  { id: "musee", label: "Musées", color: "#4F5D6B", icon: "M3 9l9-5 9 5M5 9v9M9.5 9v9M14.5 9v9M19 9v9M3 20h18" },
-  { id: "nature", label: "Nature", color: "#5E7350", icon: "M12 3l6 9h-3l4 6H5l4-6H6zM12 18v3" },
-  { id: "plage", label: "Plages", color: "#5D8A93", icon: "M3 18c2 0 2-1.5 4.5-1.5S10 18 12 18s2.5-1.5 4.5-1.5S19 18 21 18M12 14V5M12 5c-4 0-7 2-7 5h14c0-3-3-5-7-5" },
-  { id: "point_de_vue", label: "Points de vue", color: "#A08A5C", icon: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" },
-  { id: "boutique", label: "Boutiques", color: "#6E6259", icon: "M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0" },
-  { id: "activite", label: "Activités", color: "#7C6E9C", icon: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" },
-  { id: "autre", label: "Autres", color: "#8A847A", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" },
+  { id: "architecture", label: "Architecture", color: "#3B302A", icon: "M4 20V10l8-6 8 6v10M9 20v-6h6v6" },
+  { id: "hotel", label: "Hôtels", color: "#8B7465", icon: "M3 18V8M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01" },
+  { id: "cafe", label: "Cafés", color: "#A27B5C", icon: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M11 3v3" },
+  { id: "restaurant", label: "Restaurants", color: "#B5863F", icon: "M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 21V3c-2 1.5-3 4-3 7h3" },
+  { id: "bar", label: "Bars", color: "#8C5E54", icon: "M5 4h14l-7 8zM12 12v8M8 20h8" },
+  { id: "musee", label: "Musées", color: "#6E6A5E", icon: "M3 9l9-5 9 5M5 9v9M9.5 9v9M14.5 9v9M19 9v9M3 20h18" },
+  { id: "nature", label: "Nature", color: "#5E6B4A", icon: "M12 3l6 9h-3l4 6H5l4-6H6zM12 18v3" },
+  { id: "plage", label: "Plages", color: "#7D9590", icon: "M3 18c2 0 2-1.5 4.5-1.5S10 18 12 18s2.5-1.5 4.5-1.5S19 18 21 18M12 14V5M12 5c-4 0-7 2-7 5h14c0-3-3-5-7-5" },
+  { id: "point_de_vue", label: "Points de vue", color: "#B09A6A", icon: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" },
+  { id: "boutique", label: "Boutiques", color: "#7B6A5D", icon: "M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0" },
+  { id: "activite", label: "Activités", color: "#86786A", icon: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" },
+  { id: "autre", label: "Autres", color: "#A39586", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" },
 ];
 
 export const categoryOf = (id: string | null | undefined): Category =>

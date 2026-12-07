@@ -28,14 +28,16 @@ export function PlaceList({ places, onSelect }: { places: Place[]; onSelect: (p:
                 {items.map((p) => (
                   <li key={p.id}>
                     <button className="tile" onClick={() => onSelect(p)}>
-                      <span className="tile-photo">
-                        {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <CategoryIcon id={p.category} size={28} />}
+                      <span className={`tile-photo ${p.photo_url ? "" : "no-photo"}`}>
+                        {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <CategoryIcon id={p.category} size={30} />}
+                        <span className="tile-text">
+                          <span className="tile-meta">
+                            {categoryOf(p.category).label.replace(/s$/, "")} · {STATUSES.find((s) => s.id === p.status)?.label}
+                          </span>
+                          <span className="tile-name">{p.name}</span>
+                          <span className="tile-city">{p.destination ?? p.city}</span>
+                        </span>
                       </span>
-                      <span className="tile-meta" style={{ color: categoryOf(p.category).color }}>
-                        {categoryOf(p.category).label.replace(/s$/, "")} · {STATUSES.find((s) => s.id === p.status)?.label}
-                      </span>
-                      <span className="tile-name">{p.name}</span>
-                      <span className="tile-city">{p.destination ?? p.city}</span>
                     </button>
                   </li>
                 ))}
