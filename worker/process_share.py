@@ -179,17 +179,23 @@ def photon(query: str, limit: int = 5, bias: tuple[float, float] | None = None) 
     params = {"q": query, "limit": limit}
     if bias:
         params.update(lat=bias[0], lon=bias[1])
-    r = HTTP.get("https://photon.komoot.io/api/", params=params, timeout=30)
-    time.sleep(1)  # rester raisonnable avec le service public
-    if r.status_code != 200:
-        return []
-    return r.json().get("features", [])
+    for attempt in range(2):
+        try:
+            r = HTTP.get("https://photon.komoot.io/api/", params=params, timeout=10)
+            time.sleep(0.5)  # rester raisonnable avec le service public
+            return r.json().get("features", []) if r.status_code == 200 else []
+        except Exception as e:
+            print("Photon :", str(e)[:120])
+    return []
 
 
 def photon_reverse(lat: float, lng: float) -> Geo | None:
-    r = HTTP.get("https://photon.komoot.io/reverse", params={"lat": lat, "lon": lng}, timeout=30)
-    time.sleep(1)
-    feats = r.json().get("features", []) if r.status_code == 200 else []
+    try:
+        r = HTTP.get("https://photon.komoot.io/reverse", params={"lat": lat, "lon": lng}, timeout=10)
+        feats = r.json().get("features", []) if r.status_code == 200 else []
+    except Exception as e:
+        print("Photon :", str(e)[:120])
+        feats = []
     if not feats:
         return None
     g = _geo_from_feature(feats[0], "exact")
@@ -227,7 +233,7 @@ def wikipedia_photo(name: str, city: str | None) -> tuple[str, str] | None:
             "prop": "pageimages", "piprop": "thumbnail", "pithumbsize": 1200,
         }
         try:
-            r = HTTP.get(f"https://{lang}.wikipedia.org/w/api.php", params=params, timeout=20)
+            r = HTTP.get(f"https://{lang}.wikipedia.org/w/api.php", params=params, timeout=10)
             pages = sorted(r.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
         except Exception:
             continue
@@ -259,7 +265,7 @@ def website_photo(website: str | None) -> tuple[str, str] | None:
     if not website:
         return None
     try:
-        r = HTTP.get(website, timeout=20)
+        r = HTTP.get(website, timeout=10)
         m = re.search(
             r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', r.text, re.I
         ) or re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image', r.text, re.I)
@@ -591,8 +597,22 @@ def process(share_id: str) -> None:
 
             def one(args):
                 i, item = args
-                geo = geocode(item["name"], item.get("city"), item.get("country"))
-                return build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
+                try:
+                    geo = geocode(item["name"], item.get("city"), item.get("country"))
+                except Exception as e:  # un lieu introuvable ne doit pas bloquer les autres
+                    print("Adresse introuvable :", item["name"], str(e)[:120])
+                    geo = None
+                try:
+                    return build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
+                except Exception as e:
+                    print("Photo introuvable :", item["name"], str(e)[:120])
+                    return {
+                        "user_id": user_id, "share_id": share_id, "name": item["name"].strip(),
+                        "category": normalise_category(item.get("category"), None, None),
+                        "city": item.get("city"), "country": item.get("country"),
+                        "lat": geo.lat if geo else None, "lng": geo.lng if geo else None,
+                        "precision": geo.precision if geo else "inconnu",
+                    }
 
             with ThreadPoolExecutor(max_workers=4) as pool:
                 suggestions.extend(pool.map(one, enumerate(items[:20])))
