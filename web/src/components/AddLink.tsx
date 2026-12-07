@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { shareEndpoint, supabase } from "../supabase";
+import { anonKey, shareEndpoint, supabase } from "../supabase";
 import { Icon } from "./Icon";
 
 /** Envoie un lien à analyser (collé à la main, ou reçu par le menu Partager d'Android). */
@@ -13,7 +13,7 @@ export async function sendLink(text: string): Promise<{ ok: boolean; message: st
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
-        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+        apikey: anonKey,
       },
       body: JSON.stringify({ url: text }),
     });
