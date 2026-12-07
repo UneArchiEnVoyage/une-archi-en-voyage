@@ -54,6 +54,7 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
       scheduled_at: draft.scheduled_at || null,
       destination_id: draft.destination_id || null,
       bloc_id: draft.bloc_id || null,
+      ...(!draft.id && draft.position && draft.bloc_id === post?.bloc_id ? { position: draft.position } : {}),
       canva_url: draft.canva_url?.trim() || null,
       photos,
     };

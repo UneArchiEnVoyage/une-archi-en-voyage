@@ -16,7 +16,7 @@ interface Props {
 }
 
 type Group = { key: string; bloc: Bloc | null; posts: Post[] };
-type Cell = { kind: "post"; post: Post; group: string } | { kind: "slot"; group: string; n: number } | { kind: "label"; group: Group };
+type Cell = { kind: "post"; post: Post; group: string } | { kind: "slot"; group: string; num: number } | { kind: "label"; group: Group };
 
 const byPos = (a: { position: number }, b: { position: number }) => b.position - a.position;
 
@@ -30,6 +30,29 @@ function between<T extends { id: string; position: number }>(list: T[], movingId
   if (!a) return b.position + 1000;
   if (!b) return a.position - 1000;
   return (a.position + b.position) / 2;
+}
+
+/**
+ * Place de chaque post dans la grille 3×3 d'un bloc.
+ * Numéro = ordre de publication : 1 = en bas à droite (publié en premier), 9 = en haut à gauche.
+ * Un post dont la position vaut 1 à 9 occupe cette place ; les autres (anciens posts) remplissent les places libres.
+ * Renvoie un tableau dans l'ordre d'affichage (haut-gauche → bas-droite) : index d ↔ numéro 9 - d.
+ */
+export function layoutBloc(blocPosts: Post[]): { cells: (Post | null)[]; num: Map<string, number> } {
+  const cells: (Post | null)[] = Array(9).fill(null);
+  const num = new Map<string, number>();
+  const loose: Post[] = [];
+  for (const p of [...blocPosts].sort(byPos)) {
+    const n = p.position;
+    if (Number.isInteger(n) && n >= 1 && n <= 9 && !cells[9 - n]) { cells[9 - n] = p; num.set(p.id, n); }
+    else loose.push(p);
+  }
+  for (const p of loose) {
+    const d = cells.findIndex((c) => !c);
+    if (d === -1) { cells.push(p); num.set(p.id, 0); continue; }
+    cells[d] = p; num.set(p.id, 9 - d);
+  }
+  return { cells, num };
 }
 
 export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount }: Props) {
@@ -58,31 +81,66 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
   const cells: Cell[] = [];
   for (const g of visible) {
     if (mode === "feed") cells.push({ kind: "label", group: g });
-    for (const p of g.posts) cells.push({ kind: "post", post: p, group: g.key });
-    if (mode === "feed" && g.bloc && g.posts.length < 9) {
-      for (let n = g.posts.length; n < 9; n++) cells.push({ kind: "slot", group: g.key, n });
+    if (g.bloc && mode === "feed") {
+      layoutBloc(g.posts).cells.forEach((p, d) => cells.push(p ? { kind: "post", post: p, group: g.key } : { kind: "slot", group: g.key, num: 9 - d }));
+    } else if (g.bloc) {
+      for (const p of layoutBloc(g.posts).cells) if (p) cells.push({ kind: "post", post: p, group: g.key });
+    } else {
+      for (const p of g.posts) cells.push({ kind: "post", post: p, group: g.key });
     }
   }
 
-  /* ───── Déplacement d'un post (au sein d'un bloc ou vers un autre bloc) ───── */
+  /* ───── Déplacement d'un post : vers une place précise d'un bloc, ou dans « À ranger » ───── */
   async function dropPost(id: string, overKey: string) {
     const moving = posts.find((p) => p.id === id);
-    if (!moving) return;
-    let targetGroup: Group | undefined;
+    if (!moving || overKey === id) return;
+    const updates = new Map<string, Partial<Post>>();
+
+    let blocKey: string | null = null;
+    let targetNum = 0;
     let target: Post | null = null;
     if (overKey.startsWith("slot:")) {
-      targetGroup = groups.find((g) => g.key === overKey.split(":")[1]);
+      const [, g, n] = overKey.split(":");
+      blocKey = g; targetNum = Number(n);
     } else {
       target = posts.find((p) => p.id === overKey) ?? null;
-      targetGroup = groups.find((g) => g.posts.some((p) => p.id === overKey));
+      const g = groups.find((x) => x.posts.some((p) => p.id === overKey));
+      if (!target || !g) return;
+      if (!g.bloc) {
+        // Groupe « À ranger » : ordre libre
+        const list = g.posts;
+        const after = list.findIndex((p) => p.id === id) > -1 && list.findIndex((p) => p.id === id) < list.findIndex((p) => p.id === target!.id);
+        updates.set(id, { position: between(list, id, target, after), bloc_id: null });
+      } else {
+        blocKey = g.bloc.id;
+        targetNum = layoutBloc(g.posts).num.get(target.id) ?? 0;
+      }
     }
-    if (!targetGroup || target?.id === id) return;
-    const list = targetGroup.posts;
-    const after = !!target && list.findIndex((p) => p.id === id) > -1 && list.findIndex((p) => p.id === id) < list.findIndex((p) => p.id === target!.id);
-    const position = between(list, id, target, after);
-    const bloc_id = targetGroup.bloc?.id ?? null;
-    setPosts((all) => all.map((p) => (p.id === id ? { ...p, position, bloc_id } : p)));
-    await supabase.from("posts").update({ position, bloc_id }).eq("id", id);
+
+    if (blocKey) {
+      const g = groups.find((x) => x.key === blocKey);
+      if (!g?.bloc) return;
+      const lay = layoutBloc(g.posts);
+      // Fige la place actuelle de chaque post du bloc pour que rien ne bouge à côté.
+      for (const [pid, n] of lay.num) if (n > 0) updates.set(pid, { position: n });
+      const fromSameBloc = moving.bloc_id === g.bloc.id;
+      const movingNum = fromSameBloc ? lay.num.get(id) ?? 0 : 0;
+      if (target) {
+        if (fromSameBloc && movingNum) updates.set(target.id, { position: movingNum });
+        else {
+          const free = lay.cells.findIndex((c) => !c);
+          updates.set(target.id, free === -1 ? { position: moving.position, bloc_id: moving.bloc_id } : { position: 9 - free });
+        }
+      }
+      updates.set(id, { position: targetNum, bloc_id: g.bloc.id, destination_id: g.bloc.destination_id ?? moving.destination_id });
+    }
+
+    const changed = [...updates].filter(([pid, u]) => {
+      const p = posts.find((x) => x.id === pid);
+      return p && Object.entries(u).some(([k, v]) => (p as unknown as Record<string, unknown>)[k] !== v);
+    });
+    setPosts((all) => all.map((p) => (updates.has(p.id) ? { ...p, ...updates.get(p.id) } : p)));
+    await Promise.all(changed.map(([pid, u]) => supabase.from("posts").update(u).eq("id", pid)));
   }
 
   const sortedBlocs = [...blocs].sort(byPos);
@@ -154,17 +212,15 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
                     </div>
                   </header>
                   <div className="bloc-nine">
-                    {Array.from({ length: Math.max(9, bp.length) }, (_, n) => {
-                      const p = bp[n];
-                      if (p) return (
-                        <button key={p.id} className="nine-cell" onClick={() => onOpen(p)}>
-                          <Photo src={p.photos[0]} label={p.title || ""} />
-                        </button>
-                      );
-                      return n === bp.length
-                        ? <button key={`e${n}`} className="nine-cell empty add" aria-label="Ajouter un post à ce bloc" onClick={() => onOpen({ bloc_id: b.id, destination_id: b.destination_id })}><Icon name="plus" size={18} /></button>
-                        : <span key={`e${n}`} className="nine-cell empty" />;
-                    })}
+                    {layoutBloc(bp).cells.map((p, d) => p ? (
+                      <button key={p.id} className="nine-cell" onClick={() => onOpen(p)}>
+                        <Photo src={p.photos[0]} label={p.title || ""} />
+                      </button>
+                    ) : (
+                      <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter le post n°${9 - d}`} onClick={() => onOpen({ bloc_id: b.id, destination_id: b.destination_id, position: 9 - d })}>
+                        <Icon name="plus" size={16} /><small>{9 - d}</small>
+                      </button>
+                    ))}
                   </div>
                 </section>
               );
@@ -200,14 +256,15 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               );
             }
             if (c.kind === "slot") {
-              const key = `slot:${c.group}:${c.n}`;
+              const key = `slot:${c.group}:${c.num}`;
               const over = drag?.over === key;
               const bloc = blocs.find((b) => b.id === c.group);
               return (
                 <li key={key} data-key={key} className={`feed-slot ${over ? "over" : ""}`}>
-                  {!reorder && c.n === groups.find((g) => g.key === c.group)?.posts.length && (
-                    <button onClick={() => onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null })} aria-label="Ajouter un post à ce bloc"><Icon name="plus" size={18} /></button>
-                  )}
+                  <button disabled={reorder} onClick={() => onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${c.num} de ce bloc`}>
+                    <Icon name="plus" size={18} />
+                    <small>{c.num}</small>
+                  </button>
                 </li>
               );
             }
