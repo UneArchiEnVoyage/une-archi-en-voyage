@@ -58,7 +58,7 @@ export function layoutBloc(blocPosts: Post[]): { cells: (Post | null)[]; num: Ma
 export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount }: Props) {
   const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
   const [dest, setDest] = useState("tous");
-  const [reorder, setReorder] = useState(false);
+  const reorder = false;
   const [picked, setPicked] = useState<string | null>(null);
   // Glisser-déposer au doigt : appui long sur une photo, puis glisser jusqu'à la case voulue.
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; over: string | null } | null>(null);
@@ -227,8 +227,8 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
 
       <div className="segmented three feed-modes">
         <button className={mode === "feed" ? "on" : ""} onClick={() => setMode("feed")}>Organiser</button>
-        <button className={mode === "apercu" ? "on" : ""} onClick={() => { setMode("apercu"); setReorder(false); }}>Aperçu</button>
-        <button className={mode === "blocs" ? "on" : ""} onClick={() => { setMode("blocs"); setReorder(false); }}>Blocs</button>
+        <button className={mode === "apercu" ? "on" : ""} onClick={() => setMode("apercu")}>Aperçu</button>
+        <button className={mode === "blocs" ? "on" : ""} onClick={() => setMode("blocs")}>Blocs</button>
       </div>
 
       {mode !== "blocs" && (
@@ -241,10 +241,9 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
       {mode === "feed" && (
         <div className="feed-bar">
           <span>{groups.reduce((n, g) => n + g.posts.length, 0)} à venir · {blocs.length} bloc{blocs.length > 1 ? "s" : ""}</span>
-          <button className={`link-btn ${reorder ? "on" : ""}`} onClick={() => { setReorder((v) => !v); setPicked(null); }}><Icon name="move" size={16} /> {reorder ? "Terminé" : "Déplacer des posts"}</button>
+          <span>Appui long sur une photo pour la déplacer</span>
         </div>
       )}
-      {reorder && <p className="hint feed-hint">{picked ? "Touchez maintenant sa nouvelle place : une case vide, ou un autre post pour les échanger." : "Touchez le post à déplacer."}</p>}
 
       {mode === "blocs" ? (
         <>
@@ -266,13 +265,9 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
                     </div>
                   </header>
                   <div className="bloc-nine">
-                    {layoutBloc(bp).cells.map((p, d) => p ? (
+                    {layoutBloc(bp).cells.filter((p): p is Post => !!p).map((p) => (
                       <button key={p.id} className="nine-cell" onClick={() => onOpen(p)}>
                         <Photo src={p.photos[0]} label={p.title || ""} />
-                      </button>
-                    ) : (
-                      <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter le post n°${d + 1}`} onClick={() => onOpen({ bloc_id: b.id, destination_id: b.destination_id, position: 9 - d })}>
-                        <Icon name="plus" size={16} /><small>{d + 1}</small>
                       </button>
                     ))}
                   </div>

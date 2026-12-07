@@ -421,10 +421,10 @@ a.feed-tile { display: block; }
 .feed-slot, .nine-cell.empty {
   border: 0 !important;
   background:
-    linear-gradient(90deg, #B79B87 55%, transparent 55%) top left / 10px 2px repeat-x,
-    linear-gradient(90deg, #B79B87 55%, transparent 55%) bottom left / 10px 2px repeat-x,
-    linear-gradient(180deg, #B79B87 55%, transparent 55%) top left / 2px 10px repeat-y,
-    linear-gradient(180deg, #B79B87 55%, transparent 55%) top right / 2px 10px repeat-y !important;
+    linear-gradient(90deg, rgba(157, 121, 96, 0.38) 50%, transparent 55%) top left / 9px 1.5px repeat-x,
+    linear-gradient(90deg, rgba(157, 121, 96, 0.38) 50%, transparent 55%) bottom left / 9px 1.5px repeat-x,
+    linear-gradient(180deg, rgba(157, 121, 96, 0.38) 50%, transparent 55%) top left / 1.5px 9px repeat-y,
+    linear-gradient(180deg, rgba(157, 121, 96, 0.38) 50%, transparent 55%) top right / 1.5px 9px repeat-y !important;
 }
 .feed.picking .feed-slot { background-color: #F3E3E0 !important; }
 /* Glisser-déposer au doigt */
