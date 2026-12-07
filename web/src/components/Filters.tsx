@@ -54,3 +54,19 @@ export function Filters({ places, value, onChange }: { places: Place[]; value: F
     </div>
   );
 }
+
+/** Pastilles de catégories seules (pour la carte). */
+export function CategoryChips({ places, value, onChange }: { places: Place[]; value: FilterState; onChange: (f: FilterState) => void }) {
+  const used = new Set(places.map((p) => p.category));
+  const cats = CATEGORIES.filter((c) => used.has(c.id));
+  if (!cats.length) return null;
+  return (
+    <div className="chips" role="group" aria-label="Catégories">
+      <button className={`chip ${value.categories.length === 0 ? "on" : ""}`} onClick={() => onChange({ ...value, categories: [] })}>Tout</button>
+      {cats.map((c) => (
+        <button key={c.id} className={`chip ${value.categories.includes(c.id) ? "on" : ""}`}
+          onClick={() => onChange({ ...value, categories: toggle(value.categories, c.id) })}>{c.label}</button>
+      ))}
+    </div>
+  );
+}

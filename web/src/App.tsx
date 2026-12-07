@@ -10,7 +10,8 @@ import { PlaceList } from "./components/PlaceList";
 import { Inbox } from "./components/Inbox";
 import { AddLink } from "./components/AddLink";
 import { Settings } from "./components/Settings";
-import { Filters, applyFilters, emptyFilters, type FilterState } from "./components/Filters";
+import { CategoryChips, Filters, applyFilters, emptyFilters, type FilterState } from "./components/Filters";
+import { PlaceStrip } from "./components/PlaceList";
 import { Icon } from "./components/Icon";
 
 type Tab = "carte" | "liste" | "valider" | "reglages";
@@ -24,13 +25,24 @@ function readSharedLink(): string | undefined {
   return value || undefined;
 }
 
+/** Titre du panneau : la ville la plus représentée parmi les lieux affichés. */
+function sheetTitle(places: Place[]): string {
+  const counts = new Map<string, number>();
+  for (const p of places) {
+    const key = p.destination ?? p.city;
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= places.length / 2 ? best[0] : "Mes lieux";
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("carte");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
-  const [showFilters, setShowFilters] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(true);
   const [sharedLink] = useState(readSharedLink);
   const [adding, setAdding] = useState<boolean>(Boolean(sharedLink));
 
@@ -44,7 +56,6 @@ export default function App() {
   const visible = useMemo(() => applyFilters(places, filters), [places, filters]);
   const selected = places.find((p) => p.id === selectedId) ?? null;
   const select = useCallback((p: Place) => setSelectedId(p.id), []);
-  const active = filters.q || filters.categories.length || filters.statuses.length || filters.country;
 
   if (!configured) return <main className="login"><div className="login-inner"><h1>Configuration manquante</h1><p>Les adresses Supabase ne sont pas encore renseignées.</p></div></main>;
   if (!ready) return null;
@@ -52,24 +63,38 @@ export default function App() {
 
   return (
     <div className={`app tab-${tab}`}>
-      <header className="topbar">
-        <div className="brand">Une archi <em>en voyage</em></div>
-        {(tab === "carte" || tab === "liste") && (
-          <button className={`icon-btn ${active ? "dot" : ""}`} onClick={() => setShowFilters((v) => !v)} aria-label="Filtres">
-            <Icon name="filter" />
-          </button>
-        )}
-      </header>
-
-      {(tab === "carte" || tab === "liste") && showFilters && (
-        <Filters places={places} value={filters} onChange={setFilters} />
+      {tab === "liste" && (
+        <header className="page-head carnet-head">
+          <h1>Carnet</h1>
+          <Filters places={places} value={filters} onChange={setFilters} />
+        </header>
       )}
 
       <main className="content">
         {tab === "carte" && (
           <>
             <MapView places={visible} onSelect={select} focus={selected} />
-            <p className="map-count">{visible.length} lieu{visible.length > 1 ? "x" : ""}</p>
+            <div className="floating-top">
+              <div className="search-row">
+                <label className="search">
+                  <Icon name="search" size={18} />
+                  <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+                    placeholder="Une ville, un café, à visiter…" aria-label="Rechercher" />
+                </label>
+                <button className="round-btn" onClick={() => setTab("reglages")} aria-label="Mon compte">
+                  {(session.user.email ?? "M").slice(0, 1).toUpperCase()}
+                </button>
+              </div>
+              <CategoryChips places={places} value={filters} onChange={setFilters} />
+            </div>
+            <section className={`map-sheet ${sheetOpen ? "" : "closed"}`} aria-label="Lieux affichés">
+              <button className="sheet-handle" onClick={() => setSheetOpen((v) => !v)} aria-label={sheetOpen ? "Réduire" : "Agrandir"}><span /></button>
+              <div className="sheet-head">
+                <h2>{sheetTitle(visible)}</h2>
+                <span>{visible.length} lieu{visible.length > 1 ? "x" : ""}{suggestions.length ? ` · ${suggestions.length} à trier` : ""}</span>
+              </div>
+              <PlaceStrip places={visible} onSelect={select} />
+            </section>
           </>
         )}
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
@@ -82,13 +107,13 @@ export default function App() {
 
       <nav className="tabbar">
         <button className={tab === "carte" ? "on" : ""} onClick={() => setTab("carte")}><Icon name="map" /><span>Carte</span></button>
-        <button className={tab === "liste" ? "on" : ""} onClick={() => setTab("liste")}><Icon name="list" /><span>Lieux</span></button>
+        <button className={tab === "liste" ? "on" : ""} onClick={() => setTab("liste")}><Icon name="list" /><span>Carnet</span></button>
         <button className="add" onClick={() => setAdding(true)} aria-label="Ajouter un lien"><Icon name="plus" size={24} /></button>
         <button className={tab === "valider" ? "on" : ""} onClick={() => setTab("valider")}>
-          <Icon name="inbox" /><span>À valider</span>
+          <Icon name="inbox" /><span>À trier</span>
           {suggestions.length > 0 && <b className="badge">{suggestions.length}</b>}
         </button>
-        <button className={tab === "reglages" ? "on" : ""} onClick={() => setTab("reglages")}><Icon name="settings" /><span>Réglages</span></button>
+        <button className={tab === "reglages" ? "on" : ""} onClick={() => setTab("reglages")}><Icon name="user" /><span>Moi</span></button>
       </nav>
     </div>
   );

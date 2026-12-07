@@ -22,6 +22,7 @@ const UI: Record<string, string> = {
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3",
   filter: "M4 6h16M7 12h10M10 18h4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
 };
 
 export function Icon({ name, size = 20 }: { name: keyof typeof UI | string; size?: number }) {

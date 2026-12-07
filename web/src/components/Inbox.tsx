@@ -53,7 +53,7 @@ export function Inbox({ suggestions, shares, places, reload }: { suggestions: Su
   return (
     <section className="page">
       <header className="page-head">
-        <h1>À valider</h1>
+        <h1>À trier</h1>
         <p className="muted">Les lieux trouvés dans vos partages. Gardez ceux qui vous intéressent.</p>
       </header>
 

@@ -7,15 +7,15 @@ const STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 /** Palette « papier » : fonds beiges chauds au lieu du gris d'origine. */
 const PAPER = {
-  land: "#EDE3D3",
-  landAlt: "#E6DBC8",
-  green: "#DED8C0",
-  water: "#C8CFC8",
-  road: "#FAF5EC",
-  roadCasing: "#E2D6C2",
-  border: "#B9A991",
-  text: "#6B5D4D",
-  halo: "#EFE6D8",
+  land: "#EDE5D9",
+  landAlt: "#E6DCCE",
+  green: "#DFDCCB",
+  water: "#D3D4C8",
+  road: "#F7F2EA",
+  roadCasing: "#E3D8C9",
+  border: "#B8A794",
+  text: "#7A6858",
+  halo: "#EDE5D9",
 };
 
 function warmStyle(m: maplibregl.Map) {
@@ -50,7 +50,7 @@ function markerEl(p: Place, onClick: () => void) {
   const el = document.createElement("button");
   el.className = `pin pin-${p.status}`;
   el.setAttribute("aria-label", p.name);
-  el.style.setProperty("--pin", c.color);
+  el.style.setProperty("--pin", "#8C7768");
   el.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${c.icon}"/></svg>`;
   el.addEventListener("click", (e) => {
     e.stopPropagation();

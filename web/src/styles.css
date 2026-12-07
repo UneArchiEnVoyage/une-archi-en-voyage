@@ -1,13 +1,14 @@
 :root {
-  --paper: #F5F0EA;
-  --card: #FFFDFA;
-  --ink: #2B2520;
-  --muted: #9A8B7E;
-  --line: #E8DFD4;
-  --accent: #B5863F;
-  --taupe: #8B7465;
-  --olive: #5E6B4A;
-  --shadow: 0 12px 32px rgba(92, 70, 52, 0.12);
+  --paper: #F4EFE8;
+  --card: #FBF8F3;
+  --ink: #2E2620;
+  --muted: #8C7768;
+  --line: #E6DDD1;
+  --sand: #D9CCBC;
+  --accent: #6B7152;
+  --taupe: #8C7768;
+  --olive: #6B7152;
+  --shadow: 0 8px 24px rgba(70, 52, 38, 0.10);
   --danger: #A4413A;
   --serif: "Cormorant Garamond", "Times New Roman", serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -49,7 +50,7 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
   border: 1px solid var(--ink); background: transparent; cursor: pointer;
   text-decoration: none; font-size: 14px; font-weight: 500;
 }
-.btn.primary { background: var(--taupe); border-color: var(--taupe); color: #fff; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--card); }
 .btn.ghost { border-color: var(--line); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .danger-btn { border-color: var(--danger); color: var(--danger); }
@@ -80,27 +81,26 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
 .tab-carte .content { overflow: hidden; padding-bottom: 0; }
 
 .tabbar {
-  position: fixed; left: 14px; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 20;
-  height: 66px; max-width: 520px; margin: 0 auto; border-radius: 33px;
+  position: fixed; left: 18px; right: 18px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 20;
+  height: 62px; max-width: 480px; margin: 0 auto; border-radius: 31px;
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
-  background: rgba(255, 253, 250, 0.78); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  box-shadow: var(--shadow); border: 1px solid rgba(255,255,255,.6);
+  background: var(--ink); box-shadow: 0 10px 28px rgba(46, 38, 32, 0.25);
 }
-.tabbar button { border: 0; background: none; display: grid; justify-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); cursor: pointer; position: relative; padding: 6px 0; }
-.tabbar button.on { color: var(--taupe); font-weight: 600; }
-.tabbar .add { width: 50px; height: 50px; border-radius: 50%; background: var(--accent); color: #fff; justify-self: center; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(181,134,63,.35); }
+.tabbar button { border: 0; background: none; display: grid; justify-items: center; gap: 2px; font-size: 10.5px; color: var(--sand); cursor: pointer; position: relative; padding: 6px 0; }
+.tabbar button.on { color: var(--card); font-weight: 600; }
+.tabbar .add { width: 46px; height: 46px; border-radius: 50%; background: var(--olive); color: var(--card); justify-self: center; display: grid; place-items: center; }
 .badge { position: absolute; top: 0; left: 55%; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; }
 
 /* Carte */
 .map { position: absolute; inset: 0; }
 .map-count { position: absolute; left: 16px; bottom: calc(var(--tabbar) + 14px); background: var(--card); padding: 4px 12px; border-radius: 999px; font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); margin: 0; }
 .pin {
-  width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; padding: 0;
+  width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--card); padding: 0;
   background: var(--pin); display: grid; place-items: center; cursor: pointer;
   box-shadow: 0 2px 6px rgba(31, 29, 26, 0.28);
 }
 .pin-a_decouvrir { opacity: 0.88; }
-.pin-visite { outline: 2px solid var(--pin); outline-offset: 1px; }
+.pin-visite { background: var(--olive) !important; }
 .maplibregl-ctrl-top-right { top: 8px; }
 
 /* Filtres */
@@ -109,7 +109,7 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
 .search input { border: 0; outline: none; background: none; padding: 11px 0; width: 100%; color: var(--ink); }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .chip, .chip-select { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
-.chip.on { background: var(--taupe); color: #fff; border-color: var(--taupe); }
+.chip.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
 
 /* Fiche lieu */
 .sheet {
@@ -131,9 +131,9 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
 .sheet-body { position: relative; margin-top: -48px; background: var(--paper); border-radius: 28px 28px 0 0; padding: 26px 22px calc(28px + env(safe-area-inset-bottom)); }
 .sheet-body h2 { font-size: 32px; margin-bottom: 4px; }
 .address { font-size: 14px; }
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); background: #EDE3D3; border-radius: 12px; padding: 3px; margin: 16px 0 4px; }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); background: #EFE7DC; border-radius: 12px; padding: 3px; margin: 16px 0 4px; }
 .segmented button { border: 0; background: none; border-radius: 10px; padding: 9px 4px; font-size: 13px; cursor: pointer; }
-.segmented button.on { color: var(--taupe); background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 600; }
+.segmented button.on { color: var(--ink); background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 600; }
 .field { display: grid; gap: 6px; margin: 14px 0; }
 .field span { font-size: 12px; color: var(--muted); }
 .danger { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -191,3 +191,29 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
 .notice.error { flex-direction: column; align-items: stretch; }
 .notice-actions { display: flex; gap: 12px; align-items: center; }
 .btn.small { min-height: 34px; padding: 0 14px; font-size: 13px; }
+
+/* Direction A : carte plein écran, recherche flottante, panneau du bas */
+.floating-top { position: absolute; z-index: 6; top: calc(14px + env(safe-area-inset-top)); left: 16px; right: 16px; display: grid; gap: 10px; pointer-events: none; }
+.floating-top > * { pointer-events: auto; }
+.search-row { display: flex; gap: 10px; }
+.floating-top .search { flex: 1; height: 48px; border-radius: 24px; border: 0; background: rgba(251,248,243,.94); box-shadow: var(--shadow); padding: 0 18px; }
+.round-btn { width: 48px; height: 48px; border-radius: 24px; border: 0; background: rgba(251,248,243,.94); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; font-family: var(--serif); font-size: 20px; color: var(--ink); }
+.floating-top .chips .chip { background: rgba(251,248,243,.94); border: 0; box-shadow: 0 2px 8px rgba(70,52,38,.08); }
+.floating-top .chips .chip.on { background: var(--ink); }
+.map-sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 30px 30px 0 0; box-shadow: 0 -10px 30px rgba(70,52,38,.10); padding: 10px 0 calc(var(--tabbar) + 6px); transition: transform .3s; }
+.map-sheet.closed { transform: translateY(calc(100% - var(--tabbar) - 74px)); }
+.sheet-handle { display: block; width: 100%; border: 0; background: none; padding: 4px 0 10px; cursor: pointer; }
+.sheet-handle span { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--sand); margin: 0 auto; }
+.sheet-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 22px; }
+.sheet-head h2 { font-size: 30px; }
+.sheet-head span { font-size: 12px; color: var(--muted); }
+.map-sheet .grid { padding-top: 14px; }
+.map-sheet .grid li { width: 138px; }
+.map-sheet .tile-photo { aspect-ratio: 138 / 196; border-radius: 26px; }
+
+.carnet-head { padding: calc(18px + env(safe-area-inset-top)) 0 0; margin: 0; }
+.carnet-head h1 { padding: 0 20px 10px; font-size: 40px; }
+.tab-carte .content { padding: 0; }
+.tab-carte .map { bottom: 0; }
+.page { padding-top: calc(18px + env(safe-area-inset-top)); }
+.map-sheet .empty { padding: 18px 22px; text-align: left; }

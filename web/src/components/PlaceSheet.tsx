@@ -50,12 +50,12 @@ export function PlaceSheet({ place, onClose }: { place: Place; onClose: () => vo
         </div>
 
         <div className="actions">
-          <a className="btn" href={googleMapsUrl(place)} target="_blank" rel="noreferrer">
-            Ouvrir dans Google Maps <Icon name="external" size={16} />
+          <a className="btn primary" href={googleMapsUrl(place)} target="_blank" rel="noreferrer">
+            Ouvrir dans Google Maps
           </a>
           {place.source_url && (
             <a className="btn ghost" href={place.source_url} target="_blank" rel="noreferrer">
-              Voir la publication {platformLabel(place.source_platform)} <Icon name="external" size={16} />
+              Voir la vidéo
             </a>
           )}
         </div>

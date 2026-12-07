@@ -49,3 +49,25 @@ export function PlaceList({ places, onSelect }: { places: Place[]; onSelect: (p:
     </div>
   );
 }
+
+/** Bandeau horizontal de grandes cartes photo (panneau de la carte). */
+export function PlaceStrip({ places, onSelect }: { places: Place[]; onSelect: (p: Place) => void }) {
+  if (!places.length) return <p className="empty">Partagez une vidéo ou appuyez sur + pour ajouter votre premier lieu.</p>;
+  return (
+    <ul className="grid">
+      {places.slice(0, 30).map((p) => (
+        <li key={p.id}>
+          <button className="tile" onClick={() => onSelect(p)}>
+            <span className={`tile-photo ${p.photo_url ? "" : "no-photo"}`}>
+              {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <CategoryIcon id={p.category} size={30} />}
+              <span className="tile-text">
+                <span className="tile-meta">{categoryOf(p.category).label.replace(/s$/, "")}</span>
+                <span className="tile-name">{p.name}</span>
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
