@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { shareEndpoint, supabase } from "../supabase";
+import { mcpEndpoint, shareEndpoint, supabase } from "../supabase";
 import type { Place } from "../model";
 
 function download(name: string, content: string, type: string) {
@@ -53,6 +53,14 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
   return (
     <section className="page">
       <header className="page-head"><h1>Réglages</h1><p className="muted">{email}</p></header>
+
+      <h2 className="section-title">Brancher ChatGPT ou Claude</h2>
+      <p>Cette adresse donne à ChatGPT ou à Claude l'accès à votre studio : posts, destinations, idées, collaborations et lieux. Collez-la comme <strong>serveur MCP personnalisé</strong>, sans authentification.</p>
+      <div className="copy-row">
+        <span>Adresse</span><code>{token ? `${mcpEndpoint}?cle=${token.slice(0, 6)}…` : "…"}</code>
+        <button className="btn ghost" disabled={!token} onClick={() => token && copy("mcp", `${mcpEndpoint}?cle=${token}`)}>{copied === "mcp" ? "Copié" : "Copier"}</button>
+      </div>
+      <p className="hint">Elle contient votre clé personnelle : ne la partagez avec personne. « Générer un nouveau jeton » plus bas coupe l'accès (il faudra recoller la nouvelle adresse).</p>
 
       <h2 className="section-title">Raccourci « Ajouter à Une archi en voyage »</h2>
       <p>Il fait apparaître l'application dans le menu Partager de l'iPhone, de l'iPad et du Mac. À créer une seule fois dans l'app Raccourcis :</p>

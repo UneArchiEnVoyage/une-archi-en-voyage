@@ -12,3 +12,4 @@ export const supabase = createClient(url || "https://example.supabase.co", anonK
 });
 
 export const shareEndpoint = `${url}/functions/v1/share`;
+export const mcpEndpoint = `${url}/functions/v1/mcp`;
