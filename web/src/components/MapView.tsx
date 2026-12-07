@@ -7,15 +7,15 @@ const STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 /** Palette « papier » : fonds beiges chauds au lieu du gris d'origine. */
 const PAPER = {
-  land: "#F6E6D2",
-  landAlt: "#EFDCC6",
-  green: "#E9DCC6",
+  land: "#F3E9E3",
+  landAlt: "#ECDFD7",
+  green: "#E6DDD3",
   water: "#E2D3CB",
-  road: "#FFF6EC",
-  roadCasing: "#E6D3BF",
+  road: "#FFFBF8",
+  roadCasing: "#E4D5CB",
   border: "#C7B7A3",
   text: "#8A5F52",
-  halo: "#F6E6D2",
+  halo: "#F3E9E3",
 };
 
 function warmStyle(m: maplibregl.Map) {
