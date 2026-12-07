@@ -86,13 +86,12 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     await supabase.from("posts").update({ position, bloc_id }).eq("id", id);
   }
 
-  /* ───── Déplacement d'un bloc entier ───── */
-  async function dropBloc(id: string, overId: string) {
-    const list = [...blocs].sort(byPos);
-    const target = list.find((b) => b.id === overId);
-    if (!target || overId === id) return;
-    const after = list.findIndex((b) => b.id === id) < list.findIndex((b) => b.id === overId);
-    const position = between(list, id, target, after);
+  const sortedBlocs = [...blocs].sort(byPos);
+  async function moveBloc(id: string, dir: -1 | 1) {
+    const i = sortedBlocs.findIndex((b) => b.id === id);
+    const target = sortedBlocs[i + dir];
+    if (!target) return;
+    const position = between(sortedBlocs, id, target, dir === 1);
     setBlocs((all) => all.map((b) => (b.id === id ? { ...b, position } : b)));
     await supabase.from("blocs").update({ position }).eq("id", id);
   }
@@ -138,26 +137,40 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
 
       {mode === "blocs" ? (
         <>
-          <p className="hint feed-hint">Faites glisser un bloc par la poignée ⠿ pour changer sa place dans le feed : ses posts le suivent.</p>
+          <p className="hint feed-hint">Les flèches montent ou descendent un bloc entier dans le feed : ses posts le suivent. Le bloc du haut sera publié en dernier.</p>
           {blocs.length === 0 && <p className="empty">Créez vos blocs depuis une destination (onglet Destinations) ou en préparant un post.</p>}
-          <ul className="bloc-list">
-            {[...blocs].sort(byPos).map((b) => {
+          <div className="bloc-grids">
+            {sortedBlocs.map((b, i) => {
               const bp = posts.filter((p) => p.bloc_id === b.id && p.status !== "publie").sort(byPos);
-              const over = drag?.over === b.id && drag.id !== b.id;
               return (
-                <li key={b.id} data-key={b.id} className={`bloc-card ${drag?.id === b.id ? "dragging" : ""} ${over ? "over" : ""}`}>
-                  <span className="bloc-handle" aria-label="Déplacer le bloc" {...dragHandlers(b.id, true, dropBloc)}>⠿</span>
-                  <div className="bloc-mini">
-                    {Array.from({ length: 9 }, (_, i) => <span key={i}>{bp[i] && <Photo src={bp[i].photos[0]} />}</span>)}
+                <section key={b.id} className="bloc-grid-card">
+                  <header>
+                    <div className="bloc-text">
+                      <b>{b.name}</b>
+                      <small>{destName(b.destination_id) ?? "Sans destination"} · {bp.length}/9</small>
+                    </div>
+                    <div className="bloc-arrows">
+                      <button aria-label="Monter le bloc" disabled={i === 0} onClick={() => moveBloc(b.id, -1)}>↑</button>
+                      <button aria-label="Descendre le bloc" disabled={i === sortedBlocs.length - 1} onClick={() => moveBloc(b.id, 1)}>↓</button>
+                    </div>
+                  </header>
+                  <div className="bloc-nine">
+                    {Array.from({ length: Math.max(9, bp.length) }, (_, n) => {
+                      const p = bp[n];
+                      if (p) return (
+                        <button key={p.id} className="nine-cell" onClick={() => onOpen(p)}>
+                          <Photo src={p.photos[0]} label={p.title || ""} />
+                        </button>
+                      );
+                      return n === bp.length
+                        ? <button key={`e${n}`} className="nine-cell empty add" aria-label="Ajouter un post à ce bloc" onClick={() => onOpen({ bloc_id: b.id, destination_id: b.destination_id })}><Icon name="plus" size={18} /></button>
+                        : <span key={`e${n}`} className="nine-cell empty" />;
+                    })}
                   </div>
-                  <div className="bloc-text">
-                    <b>{b.name}</b>
-                    <small>{destName(b.destination_id) ?? "Sans destination"} · {bp.length}/9</small>
-                  </div>
-                </li>
+                </section>
               );
             })}
-          </ul>
+          </div>
         </>
       ) : cells.length === 0 && shownPublished.length === 0 && !ig.media.length ? (
         <div className="empty">
