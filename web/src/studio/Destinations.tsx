@@ -201,7 +201,14 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
     if (!d.name?.trim()) return setError("Donnez un nom à la destination.");
     setBusy(true);
     const row = { name: d.name.trim(), country: d.country || null, kind: d.kind, status: d.status, cover_url: d.cover_url || null, maps_list_url: d.maps_list_url?.trim() || null, notes: d.notes || null };
-    const { error } = d.id ? await supabase.from("destinations").update(row).eq("id", d.id) : await supabase.from("destinations").insert(row);
+    let error;
+    if (d.id) ({ error } = await supabase.from("destinations").update(row).eq("id", d.id));
+    else {
+      const res = await supabase.from("destinations").insert(row).select("id").single();
+      error = res.error;
+      // Une destination = un premier bloc, créé d'office.
+      if (res.data) await supabase.from("blocs").insert({ name: `${row.name} bloc 01`, destination_id: res.data.id });
+    }
     setBusy(false);
     if (error) return setError(error.message);
     onClose();

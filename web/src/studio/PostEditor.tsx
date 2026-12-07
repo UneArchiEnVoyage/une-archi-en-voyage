@@ -112,11 +112,12 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
               set({ bloc_id: bloc?.id ?? null, destination_id: bloc?.destination_id ?? null });
             } else if (v.startsWith("d:")) {
               set({ bloc_id: null, destination_id: v.slice(2) });
-            } else if (v.startsWith("new:")) {
-              const destId = v.slice(4);
+            } else if (v.startsWith("new:") || v.startsWith("auto:")) {
+              const destId = v.slice(v.indexOf(":") + 1);
               const d = destinations.find((x) => x.id === destId);
               const n = blocs.filter((b) => b.destination_id === destId).length + 1;
-              const name = prompt("Nom du nouveau bloc", `${d?.name ?? "Bloc"} bloc ${String(n).padStart(2, "0")}`);
+              const suggested = `${d?.name ?? "Bloc"} bloc ${String(n).padStart(2, "0")}`;
+              const name = v.startsWith("auto:") ? suggested : prompt("Nom du nouveau bloc", suggested);
               if (!name?.trim()) return;
               const { data } = await supabase.from("blocs").insert({ name: name.trim(), destination_id: destId }).select("id").single();
               if (data) set({ bloc_id: data.id, destination_id: destId });
@@ -125,15 +126,17 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
             }
           }}>
             <option value="">Aucun</option>
-            {destinations.map((d) => (
-              <optgroup key={d.id} label={d.name}>
-                {blocs.filter((b) => b.destination_id === d.id).sort((x, y) => x.position - y.position).map((b) => (
-                  <option key={b.id} value={`b:${b.id}`}>{b.name}</option>
-                ))}
-                <option value={`new:${d.id}`}>+ Nouveau bloc {d.name}…</option>
-                <option value={`d:${d.id}`}>{d.name}, hors bloc</option>
-              </optgroup>
-            ))}
+            {destinations.map((d) => {
+              const own = blocs.filter((b) => b.destination_id === d.id).sort((x, y) => x.position - y.position);
+              if (own.length === 0) return <option key={d.id} value={`auto:${d.id}`}>{d.name}</option>;
+              return (
+                <optgroup key={d.id} label={d.name}>
+                  {own.map((b) => <option key={b.id} value={`b:${b.id}`}>{b.name}</option>)}
+                  <option value={`new:${d.id}`}>+ Ajouter un bloc {d.name}…</option>
+                  {!draft.bloc_id && draft.destination_id === d.id && <option value={`d:${d.id}`}>{d.name} (à ranger dans un bloc)</option>}
+                </optgroup>
+              );
+            })}
             {blocs.filter((b) => !b.destination_id).map((b) => <option key={b.id} value={`b:${b.id}`}>{b.name}</option>)}
           </select>
           {destinations.length === 0 && <small className="hint">Créez d'abord une destination (onglet Destinations) pour y ranger vos blocs.</small>}

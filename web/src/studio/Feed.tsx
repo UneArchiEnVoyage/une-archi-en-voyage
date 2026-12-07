@@ -171,7 +171,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               const g = c.group;
               return (
                 <li key={`l-${g.key}`} className="feed-label">
-                  <b>{g.bloc ? g.bloc.name : "Hors bloc"}</b>
+                  <b>{g.bloc ? g.bloc.name : "À ranger dans un bloc"}</b>
                   <span>{g.bloc ? `${destName(g.bloc.destination_id) ?? ""} · ${g.posts.length}/9` : `${g.posts.length} post${g.posts.length > 1 ? "s" : ""}`}</span>
                 </li>
               );
