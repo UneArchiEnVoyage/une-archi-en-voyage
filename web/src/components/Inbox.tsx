@@ -78,7 +78,7 @@ export function Inbox({ suggestions, shares, places, reload }: { suggestions: Su
       )}
 
       <ul className="cards">
-        {suggestions.map((s) => (
+        {suggestions.filter((s, i, all) => all.findIndex((x) => x.name.toLowerCase() === s.name.toLowerCase()) === i).map((s) => (
           <SuggestionCard key={s.id} s={s} busy={busy === s.id} share={s.share_id ? shareById.get(s.share_id) : undefined}
             duplicate={s.duplicate_of ? placeById.get(s.duplicate_of) : undefined}
             onAccept={(cat) => accept(s, cat)} onReject={() => reject(s)} />

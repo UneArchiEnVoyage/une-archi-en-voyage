@@ -703,6 +703,13 @@ def process(share_id: str) -> None:
 
             # Les lieux apparaissent tout de suite dans « À trier » ; adresses et photos arrivent ensuite.
             existing = user_places(user_id)
+            pending = sb("GET", f"/rest/v1/suggestions?user_id=eq.{user_id}&status=eq.a_valider&select=name").json()
+            already = {simplify(x["name"]) for x in pending} | {simplify(x["name"]) for x in existing}
+            items = [it for it in items if simplify(it["name"]) not in already]  # pas de doublons
+            if not items:
+                update_share(share_id, status="termine")
+                print("Tous les lieux sont déjà enregistrés ou à trier")
+                return
             first = []
             for item in items[:20]:
                 row = {"user_id": user_id, "share_id": share_id, "name": item["name"].strip(),
