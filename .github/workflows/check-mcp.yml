@@ -1,0 +1,12 @@
+name: Vérifier que la fonction mcp répond
+on:
+  push:
+    paths: [".github/workflows/check-mcp.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Appel sans clé (attendu 401 « Clé manquante ou invalide »)
+        run: |
+          curl -s -w "\nHTTP %{http_code}\n" -X POST "https://gqvlkkwcdnzqqhhnznnx.supabase.co/functions/v1/mcp" -H 'content-type: application/json' -d '{}'
