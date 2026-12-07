@@ -595,27 +595,42 @@ def process(share_id: str) -> None:
                         it.setdefault("city", city)
                         it.setdefault("country", country)
 
-            def one(args):
-                i, item = args
+            # Les lieux apparaissent tout de suite dans « À trier » ; adresses et photos arrivent ensuite.
+            existing = user_places(user_id)
+            first = []
+            for item in items[:20]:
+                row = {"user_id": user_id, "share_id": share_id, "name": item["name"].strip(),
+                       "category": normalise_category(item.get("category"), None, None),
+                       "city": item.get("city"), "country": item.get("country"),
+                       "evidence": (item.get("evidence") or "")[:500] or None, "precision": "inconnu"}
+                row["duplicate_of"] = find_duplicate(row, existing)
+                first.append(row)
+            created = sb("POST", "/rest/v1/suggestions", data=json.dumps(first)).json()
+            update_share(share_id, status="termine")
+            print(f"{len(created)} lieu(x) proposé(s), recherche des adresses et photos…")
+
+            def enrich(args):
+                i, (item, row) = args
                 try:
                     geo = geocode(item["name"], item.get("city"), item.get("country"))
-                except Exception as e:  # un lieu introuvable ne doit pas bloquer les autres
+                except Exception as e:
                     print("Adresse introuvable :", item["name"], str(e)[:120])
                     geo = None
                 try:
-                    return build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
+                    full = build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
                 except Exception as e:
                     print("Photo introuvable :", item["name"], str(e)[:120])
-                    return {
-                        "user_id": user_id, "share_id": share_id, "name": item["name"].strip(),
-                        "category": normalise_category(item.get("category"), None, None),
-                        "city": item.get("city"), "country": item.get("country"),
-                        "lat": geo.lat if geo else None, "lng": geo.lng if geo else None,
-                        "precision": geo.precision if geo else "inconnu",
-                    }
+                    return
+                full.pop("user_id", None); full.pop("share_id", None)
+                full["duplicate_of"] = find_duplicate(full, existing)
+                try:
+                    sb("PATCH", f"/rest/v1/suggestions?id=eq.{row['id']}", data=json.dumps(full))
+                except Exception as e:
+                    print("Mise à jour impossible :", item["name"], str(e)[:120])
 
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                suggestions.extend(pool.map(one, enumerate(items[:20])))
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(enrich, enumerate(zip(items[:20], created))))
+            return
 
         existing = user_places(user_id)
         for s in suggestions:
