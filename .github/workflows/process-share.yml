@@ -1,0 +1,38 @@
+name: Analyser un partage
+
+# Déclenché par la fonction Supabase « share » à chaque lien partagé.
+on:
+  repository_dispatch:
+    types: [process-share]
+  workflow_dispatch:
+    inputs:
+      share_id:
+        description: "Identifiant du partage à (ré)analyser"
+        required: true
+
+concurrency:
+  group: share-${{ github.event.client_payload.share_id || inputs.share_id }}
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker/requirements.txt
+      - name: Installer les outils
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q -r worker/requirements.txt
+          pip install -q -U yt-dlp
+      - name: Analyser
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
+        run: python worker/process_share.py "${{ github.event.client_payload.share_id || inputs.share_id }}"
