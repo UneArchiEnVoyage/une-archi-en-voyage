@@ -217,3 +217,11 @@ code { font-size: 12px; background: #EDE3D3; padding: 2px 6px; border-radius: 6p
 .tab-carte .map { bottom: 0; }
 .page { padding-top: calc(18px + env(safe-area-inset-top)); }
 .map-sheet .empty { padding: 18px 22px; text-align: left; }
+
+.gmap { margin: 16px 0 6px; }
+.gmap iframe { width: 100%; aspect-ratio: 4 / 3; border: 0; border-radius: 22px; display: block; background: #EDE5D9; }
+.gmap a { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--olive); }
+.result-list { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.result-list button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 10px 14px; cursor: pointer; }
+.result-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.or { text-align: center; color: var(--muted); font-size: 12px; margin: 4px 0; }

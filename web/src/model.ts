@@ -87,3 +87,10 @@ export const platformLabel = (p: string | null) =>
 
 export const PLACE_COLUMNS =
   "id,name,category,status,lat,lng,address,city,region,department,country,country_code,continent,destination,photo_url,photo_credit,notes,source_url,source_platform,osm_id,website,created_at,updated_at";
+
+/** Carte Google intégrée (même principe que « Partager › Intégrer une carte » de Google Maps : sans clé). */
+export const googleEmbedUrl = (p: { name: string; lat: number | null; lng: number | null; address?: string | null; city?: string | null }) => {
+  const q = [p.name, p.address ?? p.city].filter(Boolean).join(", ") || `${p.lat},${p.lng}`;
+  const center = p.lat != null && p.lng != null ? `&ll=${p.lat},${p.lng}` : "";
+  return `https://www.google.com/maps?q=${encodeURIComponent(q)}${center}&z=16&hl=fr&output=embed`;
+};

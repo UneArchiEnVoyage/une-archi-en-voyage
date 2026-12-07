@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
-import { CATEGORIES, STATUSES, categoryOf, googleMapsUrl, platformLabel, type Place } from "../model";
+import { CATEGORIES, STATUSES, categoryOf, googleEmbedUrl, googleMapsUrl, type Place } from "../model";
 import { CategoryIcon, Icon } from "./Icon";
 
 export function PlaceSheet({ place, onClose }: { place: Place; onClose: () => void }) {
@@ -39,6 +39,12 @@ export function PlaceSheet({ place, onClose }: { place: Place; onClose: () => vo
         <h2>{place.name}</h2>
         {where && <p className="muted">{where}</p>}
         {place.address && <p className="address">{place.address}</p>}
+
+        <figure className="gmap">
+          <iframe title={`Carte Google : ${place.name}`} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
+            src={googleEmbedUrl(place)} />
+          <a href={googleMapsUrl(place)} target="_blank" rel="noreferrer">Voir en grand dans Google Maps, avec les photos</a>
+        </figure>
 
         <div className="segmented" role="radiogroup" aria-label="Statut">
           {STATUSES.map((s) => (
