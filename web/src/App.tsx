@@ -67,7 +67,6 @@ export default function App() {
   const visible = useMemo(() => applyFilters(places, filters), [places, filters]);
   const selected = places.find((p) => p.id === selectedId) ?? null;
   const studio = useStudio(session?.user.id);
-  const initial = (session?.user.email ?? "M").slice(0, 1).toUpperCase();
   const select = useCallback((p: Place) => setSelectedId(p.id), []);
 
   if (!configured) return <main className="login"><div className="login-inner"><h1>Configuration manquante</h1><p>Les adresses Supabase ne sont pas encore renseignées.</p></div></main>;
@@ -92,7 +91,7 @@ export default function App() {
           <p className="notice error setup-note">Les blocs de 9 ne sont pas encore activés : lancez le fichier « blocs » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
         )}
         {tab === "feed" && <Feed posts={studio.posts} blocs={studio.blocs} destinations={studio.destinations} setPosts={studio.setPosts}
-          setBlocs={studio.setBlocs} onOpen={setEditing} onAccount={() => setTab("reglages")} initial={initial} />}
+          setBlocs={studio.setBlocs} onOpen={setEditing} onAccount={() => setTab("reglages")} />}
         {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
           collabs={studio.collabs} blocs={studio.blocs} onOpenPost={setEditing} onOpenMap={() => setTab("carte")} />}
         {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing}

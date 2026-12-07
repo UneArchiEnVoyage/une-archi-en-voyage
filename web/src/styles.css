@@ -242,7 +242,8 @@ code { font-size: 12px; background: #EFE3DC; padding: 2px 6px; border-radius: 6p
 .studio-page { padding: calc(18px + env(safe-area-inset-top)) 0 32px; max-width: 760px; margin: 0 auto; }
 .studio-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 20px 14px; }
 .studio-head h1 { font-size: 40px; }
-.studio-head .eyebrow { margin: 0 0 2px; }
+.studio-head .eyebrow { margin: 0 0 12px; }
+.studio-head h1 { line-height: 1.05; }
 .studio-chips { padding: 0 20px 12px; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .studio-page .section-row, .dest-body .section-row { display: flex; justify-content: space-between; align-items: baseline; margin: 26px 0 10px; }

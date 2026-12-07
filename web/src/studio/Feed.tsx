@@ -13,7 +13,6 @@ interface Props {
   setBlocs: (fn: (b: Bloc[]) => Bloc[]) => void;
   onOpen: (p: Partial<Post>) => void;
   onAccount: () => void;
-  initial: string;
 }
 
 type Group = { key: string; bloc: Bloc | null; posts: Post[] };
@@ -33,7 +32,7 @@ function between<T extends { id: string; position: number }>(list: T[], movingId
   return (a.position + b.position) / 2;
 }
 
-export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount, initial }: Props) {
+export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount }: Props) {
   const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
   const [dest, setDest] = useState("tous");
   const [reorder, setReorder] = useState(false);
@@ -111,7 +110,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
           <p className="eyebrow">@{ig.profile?.username ?? "unearchienvoyage"}{ig.profile?.followers_count != null ? ` · ${ig.profile.followers_count.toLocaleString("fr-FR")} abonnés` : ""}</p>
           <h1>Mon feed</h1>
         </div>
-        <button className="round-btn" onClick={onAccount} aria-label="Mon compte">{initial}</button>
+        <button className="round-btn" onClick={onAccount} aria-label="Réglages"><Icon name="settings" size={22} /></button>
       </header>
 
       <div className="segmented three feed-modes">
