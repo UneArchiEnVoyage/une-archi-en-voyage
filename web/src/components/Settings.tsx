@@ -87,7 +87,29 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
       </div>
 
       <h2 className="section-title">Compte</h2>
+      <PasswordForm />
       <button className="btn ghost" onClick={() => supabase.auth.signOut()}>Se déconnecter de cet appareil</button>
     </section>
+  );
+}
+
+function PasswordForm() {
+  const [pwd, setPwd] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await supabase.auth.updateUser({ password: pwd });
+    setMsg(error ? { ok: false, text: "Mot de passe refusé (8 caractères minimum)." } : { ok: true, text: "Mot de passe enregistré." });
+    if (!error) setPwd("");
+  }
+  return (
+    <form className="field" onSubmit={save}>
+      <span>Changer mon mot de passe</span>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input type="password" minLength={8} required autoComplete="new-password" value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Nouveau mot de passe" />
+        <button className="btn" type="submit">Enregistrer</button>
+      </div>
+      {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
+    </form>
   );
 }
