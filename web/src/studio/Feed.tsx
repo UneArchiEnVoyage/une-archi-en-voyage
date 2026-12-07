@@ -1,128 +1,212 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
-import { shortDate, type Destination, type Post } from "./model";
+import { shortDate, type Bloc, type Destination, type Post } from "./model";
+import { Photo } from "./Photo";
 
 interface Props {
   posts: Post[];
+  blocs: Bloc[];
   destinations: Destination[];
   setPosts: (fn: (p: Post[]) => Post[]) => void;
-  onOpen: (p: Post) => void;
-  onNew: () => void;
+  setBlocs: (fn: (b: Bloc[]) => Bloc[]) => void;
+  onOpen: (p: Partial<Post>) => void;
   onAccount: () => void;
   initial: string;
 }
 
-/** Ordre du feed : comme sur Instagram, le plus récent en haut à gauche. */
-function feedOrder(posts: Post[]): Post[] {
-  const upcoming = posts.filter((p) => p.status !== "publie").sort((a, b) => b.position - a.position);
-  const published = posts.filter((p) => p.status === "publie").sort((a, b) => b.position - a.position);
-  return [...upcoming, ...published];
+type Group = { key: string; bloc: Bloc | null; posts: Post[] };
+type Cell = { kind: "post"; post: Post; group: string } | { kind: "slot"; group: string; n: number } | { kind: "label"; group: Group };
+
+const byPos = (a: { position: number }, b: { position: number }) => b.position - a.position;
+
+/** Position à donner pour insérer un élément juste avant `target` (ou à la fin si target est null). */
+function between<T extends { id: string; position: number }>(list: T[], movingId: string, target: T | null, after: boolean): number {
+  const rest = list.filter((x) => x.id !== movingId);
+  if (!target) return rest.length ? rest[rest.length - 1].position - 1000 : Date.now() / 1000;
+  const i = rest.findIndex((x) => x.id === target.id);
+  const a = after ? rest[i] : rest[i - 1];
+  const b = after ? rest[i + 1] : rest[i];
+  if (!a) return b.position + 1000;
+  if (!b) return a.position - 1000;
+  return (a.position + b.position) / 2;
 }
 
-export function Feed({ posts, destinations, setPosts, onOpen, onNew, onAccount, initial }: Props) {
-  const [bloc, setBloc] = useState<string>("tous");
+export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount, initial }: Props) {
+  const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
+  const [dest, setDest] = useState("tous");
   const [reorder, setReorder] = useState(false);
-  const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
-  const gridRef = useRef<HTMLUListElement>(null);
-
-  const ordered = useMemo(() => feedOrder(posts), [posts]);
-  const shown = bloc === "tous" ? ordered : ordered.filter((p) => p.destination_id === bloc);
-  const upcoming = shown.filter((p) => p.status !== "publie");
-  const published = shown.filter((p) => p.status === "publie");
+  const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
   const destName = (id: string | null) => destinations.find((d) => d.id === id)?.name;
-  const usedDest = destinations.filter((d) => posts.some((p) => p.destination_id === d.id));
 
-  /** Déplace un post à la place `to` parmi les posts à venir affichés, en recalculant sa position. */
-  async function move(id: string, to: number) {
-    const list = upcoming.filter((p) => p.id !== id);
-    const before = list[to - 1];
-    const after = list[to];
-    let pos: number;
-    if (!before && !after) return;
-    if (!before) pos = after.position + 1000;
-    else if (!after) pos = before.position - 1000;
-    else pos = (before.position + after.position) / 2;
-    setPosts((all) => all.map((p) => (p.id === id ? { ...p, position: pos } : p)));
-    await supabase.from("posts").update({ position: pos }).eq("id", id);
+  const { groups, published } = useMemo(() => {
+    const upcoming = posts.filter((p) => p.status !== "publie");
+    const loose = upcoming.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)).sort(byPos);
+    const gs: Group[] = [];
+    if (loose.length) gs.push({ key: "sans-bloc", bloc: null, posts: loose });
+    for (const b of [...blocs].sort(byPos)) gs.push({ key: b.id, bloc: b, posts: upcoming.filter((p) => p.bloc_id === b.id).sort(byPos) });
+    return { groups: gs, published: posts.filter((p) => p.status === "publie").sort(byPos) };
+  }, [posts, blocs]);
+
+  const visible = dest === "tous" ? groups : groups
+    .map((g) => ({ ...g, posts: g.posts.filter((p) => p.destination_id === dest || g.bloc?.destination_id === dest) }))
+    .filter((g) => g.posts.length || g.bloc?.destination_id === dest);
+  const shownPublished = dest === "tous" ? published : published.filter((p) => p.destination_id === dest);
+  const usedDest = destinations.filter((d) => posts.some((p) => p.destination_id === d.id) || blocs.some((b) => b.destination_id === d.id));
+
+  const cells: Cell[] = [];
+  for (const g of visible) {
+    if (mode === "feed") cells.push({ kind: "label", group: g });
+    for (const p of g.posts) cells.push({ kind: "post", post: p, group: g.key });
+    if (mode === "feed" && g.bloc && g.posts.length < 9) {
+      for (let n = g.posts.length; n < 9; n++) cells.push({ kind: "slot", group: g.key, n });
+    }
   }
 
-  function indexAt(x: number, y: number): number | null {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-idx]");
-    return el ? Number(el.dataset.idx) : null;
+  /* ───── Déplacement d'un post (au sein d'un bloc ou vers un autre bloc) ───── */
+  async function dropPost(id: string, overKey: string) {
+    const moving = posts.find((p) => p.id === id);
+    if (!moving) return;
+    let targetGroup: Group | undefined;
+    let target: Post | null = null;
+    if (overKey.startsWith("slot:")) {
+      targetGroup = groups.find((g) => g.key === overKey.split(":")[1]);
+    } else {
+      target = posts.find((p) => p.id === overKey) ?? null;
+      targetGroup = groups.find((g) => g.posts.some((p) => p.id === overKey));
+    }
+    if (!targetGroup || target?.id === id) return;
+    const list = targetGroup.posts;
+    const after = !!target && list.findIndex((p) => p.id === id) > -1 && list.findIndex((p) => p.id === id) < list.findIndex((p) => p.id === target!.id);
+    const position = between(list, id, target, after);
+    const bloc_id = targetGroup.bloc?.id ?? null;
+    setPosts((all) => all.map((p) => (p.id === id ? { ...p, position, bloc_id } : p)));
+    await supabase.from("posts").update({ position, bloc_id }).eq("id", id);
   }
+
+  /* ───── Déplacement d'un bloc entier ───── */
+  async function dropBloc(id: string, overId: string) {
+    const list = [...blocs].sort(byPos);
+    const target = list.find((b) => b.id === overId);
+    if (!target || overId === id) return;
+    const after = list.findIndex((b) => b.id === id) < list.findIndex((b) => b.id === overId);
+    const position = between(list, id, target, after);
+    setBlocs((all) => all.map((b) => (b.id === id ? { ...b, position } : b)));
+    await supabase.from("blocs").update({ position }).eq("id", id);
+  }
+
+  const keyAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-key]")?.dataset.key ?? null;
+  const dragHandlers = (id: string, enabled: boolean, onDrop: (id: string, over: string) => void) => enabled ? {
+    onPointerDown: (e: React.PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDrag({ id, over: null }); },
+    onPointerMove: (e: React.PointerEvent) => { if (drag) { const k = keyAt(e.clientX, e.clientY); if (k !== drag.over) setDrag({ ...drag, over: k }); } },
+    onPointerUp: () => { if (drag?.over) onDrop(drag.id, drag.over); setDrag(null); },
+    onPointerCancel: () => setDrag(null),
+  } : {};
 
   return (
     <div className="studio-page">
       <header className="studio-head">
-        <div>
-          <p className="eyebrow">@unearchienvoyage</p>
-          <h1>Mon feed</h1>
-        </div>
+        <div><p className="eyebrow">@unearchienvoyage</p><h1>Mon feed</h1></div>
         <button className="round-btn" onClick={onAccount} aria-label="Mon compte">{initial}</button>
       </header>
 
-      <div className="chips studio-chips">
-        <button className={`chip ${bloc === "tous" ? "on" : ""}`} onClick={() => setBloc("tous")}>Tout</button>
-        {usedDest.map((d) => (
-          <button key={d.id} className={`chip ${bloc === d.id ? "on" : ""}`} onClick={() => setBloc(d.id)}>{d.name}</button>
-        ))}
+      <div className="segmented three feed-modes">
+        <button className={mode === "feed" ? "on" : ""} onClick={() => setMode("feed")}>Organiser</button>
+        <button className={mode === "apercu" ? "on" : ""} onClick={() => { setMode("apercu"); setReorder(false); }}>Aperçu</button>
+        <button className={mode === "blocs" ? "on" : ""} onClick={() => { setMode("blocs"); setReorder(false); }}>Blocs</button>
       </div>
 
-      {upcoming.length > 0 && (
-        <div className="feed-bar">
-          <span>{upcoming.length} à venir</span>
-          <button className={`link-btn ${reorder ? "on" : ""}`} onClick={() => setReorder((v) => !v)}>
-            <Icon name="move" size={16} /> {reorder ? "Terminé" : "Réorganiser"}
-          </button>
+      {mode !== "blocs" && (
+        <div className="chips studio-chips">
+          <button className={`chip ${dest === "tous" ? "on" : ""}`} onClick={() => setDest("tous")}>Tout</button>
+          {usedDest.map((d) => <button key={d.id} className={`chip ${dest === d.id ? "on" : ""}`} onClick={() => setDest(d.id)}>{d.name}</button>)}
         </div>
       )}
-      {reorder && <p className="hint feed-hint">Faites glisser un post à venir pour tester l'ordre de votre feed.</p>}
 
-      {shown.length === 0 ? (
+      {mode === "feed" && (
+        <div className="feed-bar">
+          <span>{groups.reduce((n, g) => n + g.posts.length, 0)} à venir · {blocs.length} bloc{blocs.length > 1 ? "s" : ""}</span>
+          <button className={`link-btn ${reorder ? "on" : ""}`} onClick={() => setReorder((v) => !v)}><Icon name="move" size={16} /> {reorder ? "Terminé" : "Déplacer des posts"}</button>
+        </div>
+      )}
+      {reorder && <p className="hint feed-hint">Faites glisser un post sur un autre (ou sur une case vide d'un bloc) pour le déplacer.</p>}
+
+      {mode === "blocs" ? (
+        <>
+          <p className="hint feed-hint">Faites glisser un bloc par la poignée ⠿ pour changer sa place dans le feed : ses posts le suivent.</p>
+          {blocs.length === 0 && <p className="empty">Créez vos blocs depuis une destination (onglet Destinations) ou en préparant un post.</p>}
+          <ul className="bloc-list">
+            {[...blocs].sort(byPos).map((b) => {
+              const bp = posts.filter((p) => p.bloc_id === b.id && p.status !== "publie").sort(byPos);
+              const over = drag?.over === b.id && drag.id !== b.id;
+              return (
+                <li key={b.id} data-key={b.id} className={`bloc-card ${drag?.id === b.id ? "dragging" : ""} ${over ? "over" : ""}`}>
+                  <span className="bloc-handle" aria-label="Déplacer le bloc" {...dragHandlers(b.id, true, dropBloc)}>⠿</span>
+                  <div className="bloc-mini">
+                    {Array.from({ length: 9 }, (_, i) => <span key={i}>{bp[i] && <Photo src={bp[i].photos[0]} />}</span>)}
+                  </div>
+                  <div className="bloc-text">
+                    <b>{b.name}</b>
+                    <small>{destName(b.destination_id) ?? "Sans destination"} · {bp.length}/9</small>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : cells.length === 0 && shownPublished.length === 0 ? (
         <div className="empty">
           <p>Votre feed est vide.</p>
-          <button className="btn primary" onClick={onNew}><Icon name="plus" size={18} /> Préparer un post</button>
+          <button className="btn primary" onClick={() => onOpen({})}><Icon name="plus" size={18} /> Préparer un post</button>
         </div>
       ) : (
-        <ul className={`feed ${reorder ? "reordering" : ""}`} ref={gridRef}>
-          {shown.map((p, i) => {
-            const isUpcoming = p.status !== "publie";
-            const dragging = drag?.id === p.id;
-            const over = drag && drag.over === i && !dragging;
+        <ul className={`feed ${reorder ? "reordering" : ""}`}>
+          {cells.map((c) => {
+            if (c.kind === "label") {
+              const g = c.group;
+              return (
+                <li key={`l-${g.key}`} className="feed-label">
+                  <b>{g.bloc ? g.bloc.name : "Hors bloc"}</b>
+                  <span>{g.bloc ? `${destName(g.bloc.destination_id) ?? ""} · ${g.posts.length}/9` : `${g.posts.length} post${g.posts.length > 1 ? "s" : ""}`}</span>
+                </li>
+              );
+            }
+            if (c.kind === "slot") {
+              const key = `slot:${c.group}:${c.n}`;
+              const over = drag?.over === key;
+              const bloc = blocs.find((b) => b.id === c.group);
+              return (
+                <li key={key} data-key={key} className={`feed-slot ${over ? "over" : ""}`}>
+                  {!reorder && c.n === groups.find((g) => g.key === c.group)?.posts.length && (
+                    <button onClick={() => onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null })} aria-label="Ajouter un post à ce bloc"><Icon name="plus" size={18} /></button>
+                  )}
+                </li>
+              );
+            }
+            const p = c.post;
+            const over = drag?.over === p.id && drag.id !== p.id;
             return (
-              <li key={p.id} data-idx={isUpcoming ? i : undefined}
-                className={`${isUpcoming ? "upcoming" : ""} ${dragging ? "dragging" : ""} ${over ? "over" : ""}`}
-                onPointerDown={(e) => {
-                  if (!reorder || !isUpcoming) return;
-                  (e.target as HTMLElement).setPointerCapture(e.pointerId);
-                  setDrag({ id: p.id, over: i });
-                }}
-                onPointerMove={(e) => {
-                  if (!drag) return;
-                  const idx = indexAt(e.clientX, e.clientY);
-                  if (idx !== null && idx !== drag.over) setDrag({ ...drag, over: idx });
-                }}
-                onPointerUp={() => {
-                  if (drag) {
-                    if (drag.over !== upcoming.findIndex((x) => x.id === drag.id)) move(drag.id, drag.over);
-                    setDrag(null);
-                  }
-                }}
-                onPointerCancel={() => setDrag(null)}
-              >
+              <li key={p.id} data-key={p.id} className={`upcoming ${drag?.id === p.id ? "dragging" : ""} ${over ? "over" : ""}`}
+                {...dragHandlers(p.id, reorder, dropPost)}>
                 <button className="feed-tile" onClick={() => !reorder && onOpen(p)} tabIndex={reorder ? -1 : 0}>
-                  {p.photos[0] ? <img src={p.photos[0]} alt="" loading="lazy" draggable={false} /> : <span className="feed-empty">{p.title || destName(p.destination_id) || "Post"}</span>}
+                  <Photo src={p.photos[0]} label={p.title || destName(p.destination_id) || "Post"} />
                   {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
-                  {isUpcoming && <b className="feed-date">{p.scheduled_at ? shortDate(p.scheduled_at) : "à dater"}</b>}
+                  {mode === "feed" && <b className="feed-date">{p.scheduled_at ? shortDate(p.scheduled_at) : "à dater"}</b>}
                 </button>
               </li>
             );
           })}
+          {shownPublished.length > 0 && mode === "feed" && (
+            <li className="feed-label"><b>Déjà publié</b><span>{shownPublished.length}</span></li>
+          )}
+          {shownPublished.map((p) => (
+            <li key={p.id}>
+              <button className="feed-tile" onClick={() => !reorder && onOpen(p)}>
+                <Photo src={p.photos[0]} label={p.title || "Post"} />
+              </button>
+            </li>
+          ))}
         </ul>
-      )}
-      {published.length === 0 && upcoming.length > 0 && (
-        <p className="hint feed-hint">Vos posts publiés apparaîtront ici quand vous les marquerez « Publié » (ou quand on reliera Instagram).</p>
       )}
     </div>
   );

@@ -28,7 +28,9 @@ const json = (body: unknown, status = 200) =>
 
 const RUBRIQUES = ["Observation archi", "Carnet de voyage", "Illustration", "Bonnes adresses", "Un autre regard"];
 const FORMATS = ["photo", "carrousel", "reel", "story"];
-const POST_STATUS = ["a_preparer", "en_creation", "pret", "publie"];
+const POST_STATUS = ["idee", "a_preparer", "en_creation", "pret", "programme", "publie"];
+// Lecture seule par défaut. Pour autoriser l'écriture : secret MCP_ECRITURE = oui dans Supabase.
+const ALLOW_WRITE = Deno.env.get("MCP_ECRITURE") === "oui";
 
 type Args = Record<string, unknown>;
 type Tool = {
@@ -58,11 +60,18 @@ async function destNames(uid: string) {
   return new Map((data ?? []).map((d) => [d.id, d.name]));
 }
 
-function cleanPost(p: Record<string, unknown>, names: Map<string, string>) {
+async function blocNames(uid: string) {
+  const { data } = await db.from("blocs").select("id,name").eq("user_id", uid);
+  return new Map((data ?? []).map((b) => [b.id, b.name]));
+}
+
+// Jamais de photo ni d'adresse de photo dans les réponses.
+function cleanPost(p: Record<string, unknown>, names: Map<string, string>, blocs: Map<string, string>) {
   return {
-    id: p.id, titre: p.title, destination: names.get(p.destination_id as string) ?? null, rubrique: p.rubrique,
+    id: p.id, titre: p.title, destination: names.get(p.destination_id as string) ?? null,
+    bloc: blocs.get(p.bloc_id as string) ?? null, rubrique: p.rubrique,
     format: p.format, avancement: p.status, date_prevue: p.scheduled_at, legende: p.caption,
-    nb_photos: Array.isArray(p.photos) ? p.photos.length : 0, photos: p.photos,
+    lien_canva: p.canva_url ?? null, nb_photos: Array.isArray(p.photos) ? p.photos.length : 0,
   };
 }
 
@@ -86,8 +95,8 @@ const tools: Tool[] = [
       if (str(a.avant)) q = q.lt("scheduled_at", a.avant as string);
       const { data, error } = await q;
       if (error) throw error;
-      const names = await destNames(uid);
-      return (data ?? []).map((p) => cleanPost(p, names));
+      const [names, blocs] = await Promise.all([destNames(uid), blocNames(uid)]);
+      return (data ?? []).map((p) => cleanPost(p, names, blocs));
     },
   },
   {
@@ -102,8 +111,26 @@ const tools: Tool[] = [
       ]);
       return (d ?? []).map((x) => ({
         id: x.id, nom: x.name, pays: x.country, type: x.kind, statut: x.status, liste_google_maps: x.maps_list_url, notes: x.notes,
+        photo_de_couverture: x.cover_url ? "oui" : "non",
         posts: (p ?? []).filter((y) => y.destination_id === x.id).length,
         posts_publies: (p ?? []).filter((y) => y.destination_id === x.id && y.status === "publie").length,
+      }));
+    },
+  },
+  {
+    name: "lister_blocs",
+    title: "Lister les blocs",
+    description: "Liste les blocs de 9 publications dans l'ordre du feed (le premier est en haut du feed), avec leur destination et leur remplissage.",
+    inputSchema: obj({}),
+    async run(uid) {
+      const [{ data: b }, { data: p }, names] = await Promise.all([
+        db.from("blocs").select("*").eq("user_id", uid).order("position", { ascending: false }),
+        db.from("posts").select("bloc_id,status").eq("user_id", uid),
+        destNames(uid),
+      ]);
+      return (b ?? []).map((x, i) => ({
+        ordre: i + 1, id: x.id, nom: x.name, destination: names.get(x.destination_id) ?? null,
+        posts: (p ?? []).filter((y) => y.bloc_id === x.id).length,
       }));
     },
   },
@@ -141,7 +168,7 @@ const tools: Tool[] = [
     description: "Liste les lieux enregistrés sur la carte de l'appli (nom, catégorie, ville, pays, statut, notes). Filtre facultatif par ville ou pays.",
     inputSchema: obj({ ville_ou_pays: { type: "string" } }),
     async run(uid, a) {
-      let q = db.from("places").select("id,name,category,status,city,country,address,notes,website").eq("user_id", uid).order("country");
+      let q = db.from("places").select("id,name,category,status,city,country,address,notes,website,source_url").eq("user_id", uid).order("country");
       const f = str(a.ville_ou_pays);
       if (f) q = q.or(`city.ilike.%${f.replace(/[,()%]/g, "")}%,country.ilike.%${f.replace(/[,()%]/g, "")}%`);
       const { data } = await q.limit(300);
@@ -182,7 +209,7 @@ const tools: Tool[] = [
       if (!table || !id) throw new Error("Identifiant inconnu.");
       const { data } = await db.from(table).select("*").eq("user_id", uid).eq("id", id).maybeSingle();
       if (!data) throw new Error("Élément introuvable.");
-      const { user_id: _u, ...rest } = data;
+      const { user_id: _u, photos: _p, cover_url: _c, photo_url: _ph, ...rest } = data;
       return { id: a.id, title: rest.title ?? rest.text ?? rest.name ?? rest.partner, text: JSON.stringify(rest, null, 2), url: APP_URL };
     },
   },
@@ -315,13 +342,13 @@ async function handle(msg: Rpc, uid: string) {
       return ok({});
     case "tools/list":
       return ok({
-        tools: tools.map((t) => ({
+        tools: tools.filter((t) => ALLOW_WRITE || !t.write).map((t) => ({
           name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
           annotations: { title: t.title, readOnlyHint: !t.write, destructiveHint: false, openWorldHint: false },
         })),
       });
     case "tools/call": {
-      const tool = tools.find((t) => t.name === msg.params?.name);
+      const tool = tools.find((t) => t.name === msg.params?.name && (ALLOW_WRITE || !t.write));
       if (!tool) return fail(-32602, "Outil inconnu");
       try {
         const out = await tool.run(uid, (msg.params?.arguments ?? {}) as Args);

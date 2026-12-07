@@ -88,10 +88,13 @@ export default function App() {
         {studio.missingTables && !PLACE_TABS.includes(tab) && tab !== "reglages" && (
           <p className="notice error setup-note">Le studio n'est pas encore activé : lancez le fichier « studio » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
         )}
-        {tab === "feed" && <Feed posts={studio.posts} destinations={studio.destinations} setPosts={studio.setPosts}
-          onOpen={setEditing} onNew={() => setEditing({})} onAccount={() => setTab("reglages")} initial={initial} />}
+        {!studio.missingTables && studio.missingBlocs && studio.ready && !PLACE_TABS.includes(tab) && tab !== "reglages" && (
+          <p className="notice error setup-note">Les blocs de 9 ne sont pas encore activés : lancez le fichier « blocs » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
+        )}
+        {tab === "feed" && <Feed posts={studio.posts} blocs={studio.blocs} destinations={studio.destinations} setPosts={studio.setPosts}
+          setBlocs={studio.setBlocs} onOpen={setEditing} onAccount={() => setTab("reglages")} initial={initial} />}
         {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
-          collabs={studio.collabs} onOpenPost={setEditing} onOpenMap={() => setTab("carte")} />}
+          collabs={studio.collabs} blocs={studio.blocs} onOpenPost={setEditing} onOpenMap={() => setTab("carte")} />}
         {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing}
           onNew={(d) => { const at = new Date(d); at.setHours(18, 0, 0, 0); setEditing({ scheduled_at: at.toISOString() }); }} />}
         {tab === "idees" && <Ideas ideas={studio.ideas} destinations={studio.destinations} onMakePost={setEditing} />}
@@ -134,7 +137,7 @@ export default function App() {
       </main>
 
       {selected && <PlaceSheet place={selected} onClose={() => setSelectedId(null)} />}
-      {editing && <PostEditor post={editing} destinations={studio.destinations} onClose={() => { setEditing(null); studio.reload(); }} />}
+      {editing && <PostEditor post={editing} destinations={studio.destinations} blocs={studio.blocs} onClose={() => { setEditing(null); studio.reload(); }} />}
       {adding && <AddLink initial={sharedLink} onClose={() => setAdding(false)} />}
 
       <nav className="tabbar">

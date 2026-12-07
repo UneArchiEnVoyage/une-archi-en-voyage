@@ -1,3 +1,4 @@
+import { Photo } from "../studio/Photo";
 import { categoryOf, STATUSES, type Place } from "../model";
 import { CategoryIcon } from "./Icon";
 
@@ -29,7 +30,7 @@ export function PlaceList({ places, onSelect }: { places: Place[]; onSelect: (p:
                   <li key={p.id}>
                     <button className="tile" onClick={() => onSelect(p)}>
                       <span className={`tile-photo ${p.photo_url ? "" : "no-photo"}`}>
-                        {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <CategoryIcon id={p.category} size={30} />}
+                        {p.photo_url ? <Photo src={p.photo_url} /> : <CategoryIcon id={p.category} size={30} />}
                         <span className="tile-text">
                           <span className="tile-meta">
                             {categoryOf(p.category).label.replace(/s$/, "")} · {STATUSES.find((s) => s.id === p.status)?.label}
@@ -59,7 +60,7 @@ export function PlaceStrip({ places, onSelect }: { places: Place[]; onSelect: (p
         <li key={p.id}>
           <button className="tile" onClick={() => onSelect(p)}>
             <span className={`tile-photo ${p.photo_url ? "" : "no-photo"}`}>
-              {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <CategoryIcon id={p.category} size={30} />}
+              {p.photo_url ? <Photo src={p.photo_url} /> : <CategoryIcon id={p.category} size={30} />}
               <span className="tile-text">
                 <span className="tile-meta">{categoryOf(p.category).label.replace(/s$/, "")}</span>
                 <span className="tile-name">{p.name}</span>

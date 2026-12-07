@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon } from "../components/Icon";
 import { statusLabel, type Destination, type Post } from "./model";
+import { Photo } from "./Photo";
 
 const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const WEEK = ["L", "M", "M", "J", "V", "S", "D"];
@@ -45,7 +46,7 @@ export function Calendar({ posts, destinations, onOpen, onNew }: {
           const isSel = dayKey(c) === dayKey(day);
           return (
             <button key={i} className={`cal-d ${isToday ? "today" : ""} ${isSel ? "sel" : ""}`} onClick={() => setDay(c)}>
-              {list[0]?.photos[0] ? <img src={list[0].photos[0]} alt="" /> : null}
+              {list[0]?.photos[0] ? <Photo src={list[0].photos[0]} /> : null}
               <span>{c.getDate()}</span>
               {list.length > 0 && !list[0].photos[0] && <i className={`cal-dot s-${list[0].status}`} />}
             </button>
@@ -75,7 +76,7 @@ function PostRows({ posts, dest, onOpen }: { posts: Post[]; dest: (id: string | 
       {posts.map((p) => (
         <li key={p.id}>
           <button onClick={() => onOpen(p)}>
-            <span className="post-thumb">{p.photos[0] && <img src={p.photos[0]} alt="" />}</span>
+            <span className="post-thumb"><Photo src={p.photos[0]} /></span>
             <span className="post-text">
               <b>{p.title || p.rubrique || "Post sans titre"}</b>
               <small>{[dest(p.destination_id), p.scheduled_at && new Date(p.scheduled_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}</small>

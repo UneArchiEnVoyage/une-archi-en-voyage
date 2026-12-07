@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import { CATEGORIES, STATUSES, categoryOf, googleEmbedUrl, googleMapsUrl, type Place } from "../model";
 import { CategoryIcon, Icon } from "./Icon";
+import { savePhoto } from "../studio/localPhotos";
+import { Photo } from "../studio/Photo";
 
 export function PlaceSheet({ place, onClose }: { place: Place; onClose: () => void }) {
   const [notes, setNotes] = useState(place.notes ?? "");
@@ -13,20 +15,15 @@ export function PlaceSheet({ place, onClose }: { place: Place; onClose: () => vo
   const where = [place.city, place.region, place.country].filter(Boolean).join(" · ");
 
   async function changePhoto(file: File) {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) return;
-    const path = `${u.user.id}/${place.id}-${Date.now()}.jpg`;
-    const { error } = await supabase.storage.from("photos").upload(path, file, { upsert: true, contentType: file.type });
-    if (error) return;
-    const { data } = supabase.storage.from("photos").getPublicUrl(path);
-    await save({ photo_url: data.publicUrl, photo_credit: "Ma photo" });
+    // Photo gardée sur cet appareil uniquement : rien n'est envoyé en ligne.
+    await save({ photo_url: await savePhoto(file), photo_credit: "Ma photo (sur cet appareil)" });
   }
 
   return (
     <aside className="sheet" role="dialog" aria-label={place.name}>
       <button className="icon-btn sheet-close" onClick={onClose} aria-label="Fermer"><Icon name="close" /></button>
       <figure className="sheet-photo">
-        {place.photo_url ? <img src={place.photo_url} alt="" /> : <div className="photo-empty"><CategoryIcon id={place.category} size={40} /></div>}
+        {place.photo_url ? <Photo src={place.photo_url} /> : <div className="photo-empty"><CategoryIcon id={place.category} size={40} /></div>}
         {place.photo_credit && <figcaption>{place.photo_credit}</figcaption>}
         <label className="photo-change">
           Changer la photo

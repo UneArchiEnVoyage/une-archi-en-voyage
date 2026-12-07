@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
-import { DEST_KINDS, shortDate, statusLabel, type Collab, type Destination, type Idea, type Post } from "./model";
-import { uploadPhoto } from "./useStudio";
+import { DEST_KINDS, shortDate, statusLabel, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
+import { savePhoto } from "./localPhotos";
+import { Photo } from "./Photo";
 
 interface Props {
   destinations: Destination[];
   posts: Post[];
   ideas: Idea[];
   collabs: Collab[];
+  blocs: Bloc[];
   onOpenPost: (p: Partial<Post>) => void;
   onOpenMap: () => void;
 }
 
-export function Destinations({ destinations, posts, ideas, collabs, onOpenPost, onOpenMap }: Props) {
+export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpenPost, onOpenMap }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Partial<Destination> | null>(null);
   const open = destinations.find((d) => d.id === openId);
@@ -23,6 +25,7 @@ export function Destinations({ destinations, posts, ideas, collabs, onOpenPost, 
       <>
         <DestinationDetail d={open} posts={posts.filter((p) => p.destination_id === open.id)}
           ideas={ideas.filter((i) => i.destination_id === open.id)} collabs={collabs.filter((c) => c.destination_id === open.id)}
+          blocs={blocs.filter((b) => b.destination_id === open.id)}
           onBack={() => setOpenId(null)} onEdit={() => setEditing(open)} onOpenPost={onOpenPost} />
         {editing && <DestinationEditor value={editing} onClose={(deleted) => { setEditing(null); if (deleted) setOpenId(null); }} />}
       </>
@@ -48,7 +51,7 @@ export function Destinations({ destinations, posts, ideas, collabs, onOpenPost, 
           return (
             <li key={d.id}>
               <button className="dest-card" onClick={() => setOpenId(d.id)}>
-                <span className="dest-cover">{cover ? <img src={cover} alt="" /> : <Icon name="pin" size={28} />}</span>
+                <span className="dest-cover">{cover ? <Photo src={cover} /> : <Icon name="pin" size={28} />}</span>
                 <span className="dest-text">
                   <small>{DEST_KINDS.find((k) => k.id === d.kind)?.label}{d.country ? ` · ${d.country}` : ""}</small>
                   <b>{d.name}</b>
@@ -64,8 +67,8 @@ export function Destinations({ destinations, posts, ideas, collabs, onOpenPost, 
   );
 }
 
-function DestinationDetail({ d, posts, ideas, collabs, onBack, onEdit, onOpenPost }: {
-  d: Destination; posts: Post[]; ideas: Idea[]; collabs: Collab[];
+function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, onOpenPost }: {
+  d: Destination; posts: Post[]; ideas: Idea[]; collabs: Collab[]; blocs: Bloc[];
   onBack: () => void; onEdit: () => void; onOpenPost: (p: Partial<Post>) => void;
 }) {
   const [partner, setPartner] = useState("");
@@ -82,7 +85,7 @@ function DestinationDetail({ d, posts, ideas, collabs, onBack, onEdit, onOpenPos
   return (
     <div className="dest-detail">
       <div className="dest-hero">
-        {cover ? <img src={cover} alt="" /> : <div className="dest-hero-empty" />}
+        {cover ? <Photo src={cover} /> : <div className="dest-hero-empty" />}
         <button className="icon-btn hero-btn left" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
         <button className="btn small hero-btn right" onClick={onEdit}>Modifier</button>
         <div className="dest-hero-text">
@@ -100,14 +103,41 @@ function DestinationDetail({ d, posts, ideas, collabs, onBack, onEdit, onOpenPos
         {d.notes && <p className="dest-notes">{d.notes}</p>}
 
         <div className="section-row">
-          <h3>Posts du bloc</h3>
+          <h3>Blocs</h3>
+          <span className="muted">{blocs.length}</span>
+        </div>
+        <ul className="post-rows">
+          {[...blocs].sort((a, b) => a.position - b.position).map((b) => {
+            const n = posts.filter((p) => p.bloc_id === b.id).length;
+            return (
+              <li key={b.id}>
+                <button onClick={() => {
+                  const name = prompt("Renommer le bloc (laisser vide pour le supprimer ; ses posts restent)", b.name);
+                  if (name === null) return;
+                  if (name.trim()) supabase.from("blocs").update({ name: name.trim() }).eq("id", b.id).then(() => {});
+                  else if (confirm(`Supprimer « ${b.name} » ? Ses ${n} posts restent, hors bloc.`)) supabase.from("blocs").delete().eq("id", b.id).then(() => {});
+                }}>
+                  <span className="post-text"><b>{b.name}</b><small>{n}/9 posts</small></span>
+                  <span className={`status-pill ${n >= 9 ? "s-pret" : ""}`}>{n >= 9 ? "Complet" : `${9 - n} à ajouter`}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <button className="link-btn" onClick={async () => {
+          const name = prompt("Nom du bloc", `${d.name} bloc ${String(blocs.length + 1).padStart(2, "0")}`);
+          if (name?.trim()) await supabase.from("blocs").insert({ name: name.trim(), destination_id: d.id });
+        }}><Icon name="plus" size={16} /> Nouveau bloc</button>
+
+        <div className="section-row">
+          <h3>Posts de la destination</h3>
           <span className="muted">{posts.length} · {ready} prêt{ready > 1 ? "s" : ""}</span>
         </div>
         <ul className="post-rows">
           {sorted.map((p) => (
             <li key={p.id}>
               <button onClick={() => onOpenPost(p)}>
-                <span className="post-thumb">{p.photos[0] && <img src={p.photos[0]} alt="" />}</span>
+                <span className="post-thumb"><Photo src={p.photos[0]} /></span>
                 <span className="post-text"><b>{p.title || p.rubrique || "Post sans titre"}</b><small>{[p.rubrique, p.scheduled_at && shortDate(p.scheduled_at)].filter(Boolean).join(" · ")}</small></span>
                 <span className={`status-pill s-${p.status}`}>{statusLabel(p.status)}</span>
               </button>
@@ -195,7 +225,8 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
           <small className="hint">Dans Google Maps : Enregistrés → votre liste → Partager → Copier le lien.</small>
         </label>
         <label className="field"><span>Photo de couverture</span>
-          <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setBusy(true); set({ cover_url: await uploadPhoto(f, "covers") }); setBusy(false); } }} />
+          <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setBusy(true); set({ cover_url: await savePhoto(f) }); setBusy(false); } }} />
+          <small className="hint">Gardée sur cet appareil uniquement.</small>
         </label>
         <label className="field"><span>Notes</span><textarea rows={3} value={d.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></label>
         {error && <p className="error">{error}</p>}

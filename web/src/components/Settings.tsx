@@ -55,7 +55,7 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
       <header className="page-head"><h1>Réglages</h1><p className="muted">{email}</p></header>
 
       <h2 className="section-title">Brancher ChatGPT ou Claude</h2>
-      <p>Cette adresse donne à ChatGPT ou à Claude l'accès à votre studio : posts, destinations, idées, collaborations et lieux. Collez-la comme <strong>serveur MCP personnalisé</strong>, sans authentification.</p>
+      <p>Cette adresse donne à ChatGPT ou à Claude un accès <strong>en lecture seule</strong> à votre studio : posts, blocs, destinations, idées, collaborations et lieux. Jamais vos photos. Collez-la comme <strong>serveur MCP personnalisé</strong>, sans authentification.</p>
       <div className="copy-row">
         <span>Adresse</span><code>{token ? `${mcpEndpoint}?cle=${token.slice(0, 6)}…` : "…"}</code>
         <button className="btn ghost" disabled={!token} onClick={() => token && copy("mcp", `${mcpEndpoint}?cle=${token}`)}>{copied === "mcp" ? "Copié" : "Copier"}</button>
@@ -91,8 +91,10 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
       <div className="actions">
         <button className="btn" onClick={exportCSV}>Tableur (CSV)</button>
         <button className="btn" onClick={exportGeoJSON}>Carte (GeoJSON)</button>
-        <button className="btn" onClick={exportJSON}>Sauvegarde complète (JSON)</button>
+        <button className="btn" onClick={exportJSON}>Lieux (JSON)</button>
       </div>
+
+      <Backup />
 
       <h2 className="section-title">Compte</h2>
       <PasswordForm />
@@ -119,5 +121,63 @@ function PasswordForm() {
       </div>
       {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
     </form>
+  );
+}
+
+
+const BACKUP_TABLES = ["destinations", "blocs", "posts", "ideas", "collabs", "places"] as const;
+
+/** Sauvegarde complète de toutes les données (sans les photos, qui restent sur vos appareils) et restauration. */
+function Backup() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    const out: Record<string, unknown> = { app: "une-archi-en-voyage", version: 1, date: new Date().toISOString() };
+    for (const t of BACKUP_TABLES) {
+      const { data, error } = await supabase.from(t).select("*");
+      out[t] = error ? [] : data;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    download(`sauvegarde-une-archi-en-voyage-${stamp}.json`, JSON.stringify(out, null, 2), "application/json");
+    setBusy(false);
+    setMsg("Sauvegarde téléchargée. Rangez-la dans Fichiers > iCloud Drive.");
+  }
+
+  async function restore(file: File) {
+    setMsg(null);
+    let data: Record<string, unknown>;
+    try { data = JSON.parse(await file.text()); } catch { return setMsg("Ce fichier n'est pas une sauvegarde lisible."); }
+    if (data.app !== "une-archi-en-voyage") return setMsg("Ce fichier n'est pas une sauvegarde de l'application.");
+    const counts = BACKUP_TABLES.map((t) => `${(data[t] as unknown[] | undefined)?.length ?? 0} ${t}`).join(", ");
+    if (!confirm(`Restaurer la sauvegarde du ${String(data.date).slice(0, 10)} (${counts}) ?\n\nLes éléments absents de l'appli sont recréés et ceux qui existent reprennent leur version sauvegardée. Rien n'est supprimé.`)) return;
+    setBusy(true);
+    const { data: u } = await supabase.auth.getUser();
+    const errors: string[] = [];
+    for (const t of BACKUP_TABLES) {
+      const rows = ((data[t] as Record<string, unknown>[] | undefined) ?? []).map((r) => ({ ...r, user_id: u.user?.id }));
+      for (let i = 0; i < rows.length; i += 200) {
+        const { error } = await supabase.from(t).upsert(rows.slice(i, i + 200));
+        if (error) { errors.push(`${t} : ${error.message}`); break; }
+      }
+    }
+    setBusy(false);
+    setMsg(errors.length ? `Restauration partielle — ${errors.join(" ; ")}` : "Restauration terminée.");
+  }
+
+  return (
+    <>
+      <h2 className="section-title">Sauvegarde de toutes mes données</h2>
+      <p className="muted">Destinations, blocs, posts, idées, collaborations et lieux. Les photos n'y sont pas : elles restent sur vos appareils et dans iCloud.</p>
+      <div className="actions">
+        <button className="btn primary" disabled={busy} onClick={save}>Télécharger une sauvegarde</button>
+        <label className="btn ghost">
+          Restaurer une sauvegarde
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) restore(f); e.target.value = ""; }} />
+        </label>
+      </div>
+      {msg && <p className="hint">{msg}</p>}
+    </>
   );
 }

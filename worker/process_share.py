@@ -413,7 +413,7 @@ def fetch_info(url: str, workdir: Path) -> Media:
         m.location_tag = loc if isinstance(loc, str) else json.dumps(loc, ensure_ascii=False)
     if not m.caption and "tiktok.com" in url:
         tiktok_oembed(url, m, workdir)
-    print(f"Infos : légende={len(m.caption)} car., étiquette={m.location_tag or '—'}")
+    print(f"Infos : légende={len(m.caption)} car., étiquette={'oui' if m.location_tag else 'non'}")
     return m
 
 
@@ -581,7 +581,7 @@ def gemini_places(media: Media) -> list[dict]:
         if resp is None:
             raise RuntimeError("Gemini est saturé pour le moment, réessayez dans quelques minutes") from last_error
         raw = resp.text or "{}"
-        print("Réponse brute :", raw[:1500])
+        print("Réponse reçue :", len(raw), "caractères")  # contenu non affiché : journaux publics
         data = json.loads(raw)
     finally:
         for f in uploaded:  # ne rien laisser chez Google
@@ -696,7 +696,7 @@ def process(share_id: str) -> None:
                 if hits:
                     city, _ = Counter(g.city for g in hits).most_common(1)[0]
                     country = next(g.country for g in hits if g.city == city)
-                    print("Ville déduite :", city, country)
+                    print("Ville déduite")
                     for it in items:
                         it.setdefault("city", city)
                         it.setdefault("country", country)
@@ -732,7 +732,7 @@ def process(share_id: str) -> None:
                     try:
                         geo = geocode(candidate, item.get("city"), item.get("country"))
                     except Exception as e:
-                        print("Adresse introuvable :", candidate, str(e)[:120])
+                        print("Adresse introuvable :", str(e)[:120])
                 try:
                     full = build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
                 except Exception as e:

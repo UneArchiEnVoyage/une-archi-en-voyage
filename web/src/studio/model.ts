@@ -1,4 +1,4 @@
-export type PostStatus = "a_preparer" | "en_creation" | "pret" | "publie";
+export type PostStatus = "idee" | "a_preparer" | "en_creation" | "pret" | "programme" | "publie";
 export type PostFormat = "photo" | "carrousel" | "reel" | "story";
 
 export interface Destination {
@@ -13,9 +13,19 @@ export interface Destination {
   created_at: string;
 }
 
+export interface Bloc {
+  id: string;
+  destination_id: string | null;
+  name: string;
+  position: number;
+  created_at: string;
+}
+
 export interface Post {
   id: string;
   destination_id: string | null;
+  bloc_id: string | null;
+  canva_url: string | null;
   title: string | null;
   caption: string | null;
   rubrique: string | null;
@@ -50,9 +60,11 @@ export interface Collab {
 }
 
 export const POST_STATUSES: { id: PostStatus; label: string }[] = [
-  { id: "a_preparer", label: "À préparer" },
-  { id: "en_creation", label: "En création" },
+  { id: "idee", label: "Idée" },
+  { id: "a_preparer", label: "À créer" },
+  { id: "en_creation", label: "En cours" },
   { id: "pret", label: "Prêt" },
+  { id: "programme", label: "Programmé" },
   { id: "publie", label: "Publié" },
 ];
 
