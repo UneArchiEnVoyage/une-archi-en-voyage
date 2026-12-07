@@ -5,6 +5,46 @@ import { categoryOf, type Place } from "../model";
 
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
 
+/** Palette « papier » : fonds beiges chauds au lieu du gris d'origine. */
+const PAPER = {
+  land: "#EDE3D3",
+  landAlt: "#E6DBC8",
+  green: "#DED8C0",
+  water: "#C8CFC8",
+  road: "#FAF5EC",
+  roadCasing: "#E2D6C2",
+  border: "#B9A991",
+  text: "#6B5D4D",
+  halo: "#EFE6D8",
+};
+
+function warmStyle(m: maplibregl.Map) {
+  for (const layer of m.getStyle().layers ?? []) {
+    const id = layer.id.toLowerCase();
+    try {
+      if (layer.type === "background") m.setPaintProperty(layer.id, "background-color", PAPER.land);
+      else if (layer.type === "fill") {
+        const color = id.includes("water") ? PAPER.water
+          : /park|wood|grass|landcover|forest|green/.test(id) ? PAPER.green
+          : id.includes("building") ? PAPER.landAlt
+          : PAPER.land;
+        m.setPaintProperty(layer.id, "fill-color", color);
+      } else if (layer.type === "line") {
+        const color = id.includes("water") || id.includes("river") ? PAPER.water
+          : id.includes("boundary") || id.includes("admin") ? PAPER.border
+          : id.includes("casing") ? PAPER.roadCasing
+          : PAPER.road;
+        m.setPaintProperty(layer.id, "line-color", color);
+      } else if (layer.type === "symbol" && layer.layout && "text-field" in layer.layout) {
+        m.setPaintProperty(layer.id, "text-color", PAPER.text);
+        m.setPaintProperty(layer.id, "text-halo-color", PAPER.halo);
+      }
+    } catch {
+      /* couche sans cette propriété : on l'ignore */
+    }
+  }
+}
+
 function markerEl(p: Place, onClick: () => void) {
   const c = categoryOf(p.category);
   const el = document.createElement("button");
@@ -38,6 +78,7 @@ export function MapView({ places, onSelect, focus }: {
       zoom: 2.2,
       attributionControl: { compact: true },
     });
+    map.current.on("style.load", () => map.current && warmStyle(map.current));
     map.current.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.current.addControl(
       new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: false }, showUserLocation: true }),
