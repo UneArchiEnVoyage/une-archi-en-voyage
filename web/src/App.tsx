@@ -21,6 +21,7 @@ import { PostEditor } from "./studio/PostEditor";
 import { Destinations } from "./studio/Destinations";
 import { Calendar } from "./studio/Calendar";
 import { Ideas } from "./studio/Ideas";
+import { syncLocalPhotos } from "./studio/localPhotos";
 
 type Tab = "feed" | "destinations" | "calendrier" | "idees" | "carte" | "liste" | "valider" | "reglages";
 const PLACE_TABS: Tab[] = ["carte", "liste", "valider"];
@@ -67,6 +68,12 @@ export default function App() {
   const visible = useMemo(() => applyFilters(places, filters), [places, filters]);
   const selected = places.find((p) => p.id === selectedId) ?? null;
   const studio = useStudio(session?.user.id);
+  // Envoie dans l'espace privé les photos restées sur cet appareil, pour les voir partout.
+  useEffect(() => {
+    if (!session?.user.id) return;
+    const t = setTimeout(() => { syncLocalPhotos().then((n) => { if (n) studio.reload(); }).catch(() => undefined); }, 1500);
+    return () => clearTimeout(t);
+  }, [session?.user.id]);
   const select = useCallback((p: Place) => setSelectedId(p.id), []);
 
   if (!configured) return <main className="login"><div className="login-inner"><h1>Configuration manquante</h1><p>Les adresses Supabase ne sont pas encore renseignées.</p></div></main>;

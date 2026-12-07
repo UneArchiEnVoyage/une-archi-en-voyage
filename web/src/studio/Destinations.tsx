@@ -356,7 +356,7 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
         </label>
         <label className="field"><span>Photo de couverture</span>
           <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setBusy(true); set({ cover_url: await savePhoto(f) }); setBusy(false); } }} />
-          <small className="hint">Gardée sur cet appareil uniquement.</small>
+          <small className="hint">Enregistrée dans votre espace privé, visible sur tous vos appareils.</small>
         </label>
         <label className="field"><span>Notes</span><textarea rows={3} value={d.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></label>
         {error && <p className="error">{error}</p>}

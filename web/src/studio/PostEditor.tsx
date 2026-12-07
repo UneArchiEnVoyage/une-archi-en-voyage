@@ -96,7 +96,7 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
           <label className="photo-add">
             {uploading > 0 ? <span className="spinner" /> : <Icon name="image" size={26} />}
             <span>{uploading > 0 ? `${uploading} en cours…` : "Ajouter des photos"}</span>
-            <small>Gardées sur cet appareil</small>
+            <small>Espace privé</small>
             <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
           </label>
         </div>

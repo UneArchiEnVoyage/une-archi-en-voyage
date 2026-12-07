@@ -15,8 +15,8 @@ export function PlaceSheet({ place, onClose }: { place: Place; onClose: () => vo
   const where = [place.city, place.region, place.country].filter(Boolean).join(" · ");
 
   async function changePhoto(file: File) {
-    // Photo gardée sur cet appareil uniquement : rien n'est envoyé en ligne.
-    await save({ photo_url: await savePhoto(file), photo_credit: "Ma photo (sur cet appareil)" });
+    // Photo enregistrée dans l'espace privé (visible sur tous les appareils de Maëlig).
+    await save({ photo_url: await savePhoto(file), photo_credit: "Ma photo" });
   }
 
   return (

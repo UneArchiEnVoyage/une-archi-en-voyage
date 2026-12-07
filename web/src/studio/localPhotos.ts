@@ -1,14 +1,20 @@
 import { useEffect, useState } from "react";
+import { supabase } from "../supabase";
 
 /*
- * Photos gardées UNIQUEMENT sur cet appareil (stockage du navigateur, IndexedDB).
- * Rien n'est envoyé en ligne. Dans la base, un post ne garde qu'une référence « local:<id> ».
- * Sur un autre appareil, la photo n'est pas disponible : on affiche un emplacement neutre.
+ * Photos de l'appli.
+ * Depuis le 8 décembre 2026 (accord de Maëlig) : chaque photo est copiée en très bonne qualité (2048 px)
+ * dans l'espace PRIVÉ « prive » de Supabase, lisible seulement avec sa connexion (liens signés temporaires),
+ * pour s'afficher sur l'iPhone, l'iPad et le Mac. Référence en base : « cloud:<uid>/<id>.jpg ».
+ * L'original reste aussi sur l'appareil où il a été ajouté (publication Instagram en qualité d'origine).
+ * Anciennes références : « local:<id> » (cet appareil seulement, envoyées automatiquement) et liens https.
  */
 
 const DB = "archi-photos";
 const STORE = "photos";
-const PREFIX = "local:";
+const LOCAL = "local:";
+const CLOUD = "cloud:";
+const BUCKET = "prive";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -27,35 +33,72 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
     r.onerror = () => reject(r.error);
   });
 }
+const idbGet = (k: string) => tx<Blob | undefined>("readonly", (s) => s.get(k)).catch(() => undefined);
+const idbPut = (k: string, v: unknown) => tx("readwrite", (s) => s.put(v, k)).catch(() => undefined);
+const idbDel = (k: string) => tx("readwrite", (s) => s.delete(k)).catch(() => undefined);
 
-export const isLocal = (ref: string | null | undefined) => !!ref && ref.startsWith(PREFIX);
+export const isLocal = (ref: string | null | undefined) => !!ref && ref.startsWith(LOCAL);
+export const isCloud = (ref: string | null | undefined) => !!ref && ref.startsWith(CLOUD);
+
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const keyOf = (ref: string) => (isLocal(ref) ? ref.slice(LOCAL.length) : ref);
+
+/** Envoie une image (déjà réduite) dans l'espace privé. Renvoie « cloud:… » ou null si impossible. */
+async function upload(blob: Blob): Promise<string | null> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) return null;
+  const path = `${u.user.id}/${newId()}.jpg`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+  return error ? null : CLOUD + path;
+}
 
 /**
- * Garde la photo sur cet appareil : l'original tel quel (pour publier en qualité d'origine)
- * et un aperçu réduit (pour l'affichage rapide). Renvoie sa référence.
+ * Enregistre une photo : copie privée en ligne (2048 px) + original et aperçu sur cet appareil.
+ * Sans réseau, elle reste sur l'appareil (« local: ») et part en ligne plus tard.
  */
 export async function savePhoto(file: File): Promise<string> {
-  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  await tx("readwrite", (s) => s.put(file.slice(0, file.size, file.type || "image/jpeg"), id));
-  const preview = await shrink(file).catch(() => null);
-  if (preview) await tx("readwrite", (s) => s.put(preview, id + ":p"));
+  const original = file.slice(0, file.size, file.type || "image/jpeg");
+  const big = await shrink(file, 2048, 0.9).catch(() => null);
+  const preview = await shrink(file, 1200, 0.82).catch(() => null);
+  const cloud = big ? await upload(big).catch(() => null) : null;
+  const ref = cloud ?? LOCAL + newId();
+  await idbPut(keyOf(ref), original);
+  if (preview) await idbPut(keyOf(ref) + ":p", preview);
   try { await navigator.storage?.persist?.(); } catch { /* facultatif */ }
-  return PREFIX + id;
+  return ref;
 }
 
 export async function deletePhoto(ref: string) {
-  if (!isLocal(ref)) return;
-  const id = ref.slice(PREFIX.length);
-  await tx("readwrite", (s) => s.delete(id)).catch(() => undefined);
-  await tx("readwrite", (s) => s.delete(id + ":p")).catch(() => undefined);
+  await idbDel(keyOf(ref));
+  await idbDel(keyOf(ref) + ":p");
+  if (isCloud(ref)) await supabase.storage.from(BUCKET).remove([ref.slice(CLOUD.length)]).catch(() => undefined);
 }
 
-/** Fichier d'origine d'une photo, pour la partager vers Instagram. null si elle n'est pas sur cet appareil. */
+/* ───── Liens signés (valables 6 h), mis en cache ───── */
+const signed = new Map<string, { url: string; until: number }>();
+const pending = new Map<string, Promise<string | null>>();
+async function signedUrl(ref: string): Promise<string | null> {
+  const hit = signed.get(ref);
+  if (hit && hit.until > Date.now()) return hit.url;
+  const wait = pending.get(ref);
+  if (wait) return wait;
+  const p = supabase.storage.from(BUCKET).createSignedUrl(ref.slice(CLOUD.length), 6 * 3600).then(({ data }) => {
+    pending.delete(ref);
+    if (!data?.signedUrl) return null;
+    signed.set(ref, { url: data.signedUrl, until: Date.now() + 5.5 * 3600_000 });
+    return data.signedUrl;
+  });
+  pending.set(ref, p);
+  return p;
+}
+
+/** Fichier d'origine d'une photo, pour la partager vers Instagram. */
 export async function photoFile(ref: string, name: string): Promise<File | null> {
-  let blob: Blob | undefined;
-  if (isLocal(ref)) {
-    blob = await tx<Blob | undefined>("readonly", (s) => s.get(ref.slice(PREFIX.length))).catch(() => undefined);
-  } else {
+  let blob: Blob | undefined = await idbGet(keyOf(ref));
+  if (!blob && isCloud(ref)) {
+    const url = await signedUrl(ref);
+    blob = url ? await fetch(url).then((r) => (r.ok ? r.blob() : undefined)).catch(() => undefined) : undefined;
+  } else if (!blob && ref.startsWith("http")) {
     blob = await fetch(ref).then((r) => (r.ok ? r.blob() : undefined)).catch(() => undefined);
   }
   if (!blob) return null;
@@ -64,40 +107,101 @@ export async function photoFile(ref: string, name: string): Promise<File | null>
   return new File([blob], `${name}.${ext}`, { type });
 }
 
-const cache = new Map<string, string | null>();
+const cache = new Map<string, string>();
 
-/** Adresse affichable : photo locale si présente sur cet appareil, lien en ligne pour les anciennes, sinon null. */
+/** Adresse affichable d'une photo (copie de l'appareil si présente, sinon espace privé). */
 export function usePhoto(ref: string | null | undefined): string | null {
-  const [src, setSrc] = useState<string | null>(() => (ref && !isLocal(ref) ? ref : cache.get(ref ?? "") ?? null));
+  const [src, setSrc] = useState<string | null>(() => (ref && ref.startsWith("http") ? ref : cache.get(ref ?? "") ?? null));
   useEffect(() => {
     if (!ref) return setSrc(null);
-    if (!isLocal(ref)) return setSrc(ref);
-    if (cache.has(ref)) return setSrc(cache.get(ref)!);
+    if (ref.startsWith("http")) return setSrc(ref);
+    const hit = cache.get(ref);
+    if (hit) return setSrc(hit);
     let alive = true;
-    const id = ref.slice(PREFIX.length);
-    tx<Blob | undefined>("readonly", (s) => s.get(id + ":p"))
-      .then((p) => p ?? tx<Blob | undefined>("readonly", (s) => s.get(id)))
-      .then((b) => { const url = b ? URL.createObjectURL(b) : null; cache.set(ref, url); if (alive) setSrc(url); })
-      .catch(() => alive && setSrc(null));
+    (async () => {
+      const k = keyOf(ref);
+      const b = (await idbGet(k + ":p")) ?? (await idbGet(k));
+      let url: string | null = b ? URL.createObjectURL(b) : null;
+      if (!url && isCloud(ref)) url = await signedUrl(ref);
+      if (url) cache.set(ref, url);
+      if (alive) setSrc(url);
+    })().catch(() => { if (alive) setSrc(null); });
     return () => { alive = false; };
   }, [ref]);
   return src;
 }
 
-async function shrink(file: File, max = 1600): Promise<Blob> {
+/* ───── Envoi automatique des anciennes photos « local: » présentes sur cet appareil ───── */
+let syncing = false;
+export async function syncLocalPhotos(): Promise<number> {
+  if (syncing) return 0;
+  syncing = true;
+  let moved = 0;
+  try {
+    const map = new Map<string, string>();
+    const toCloud = async (ref: string): Promise<string | null> => {
+      const done = map.get(ref);
+      if (done) return done;
+      const blob = await idbGet(keyOf(ref));
+      if (!blob) return null; // pas sur cet appareil
+      const big = await shrink(blob, 2048, 0.9).catch(() => blob);
+      const cloud = await upload(big);
+      if (!cloud) return null;
+      await idbPut(cloud, blob);
+      const prev = await idbGet(keyOf(ref) + ":p");
+      if (prev) await idbPut(cloud + ":p", prev);
+      map.set(ref, cloud);
+      moved++;
+      return cloud;
+    };
+
+    const { data: posts } = await supabase.from("posts").select("id,photos");
+    for (const p of posts ?? []) {
+      const photos: string[] = p.photos ?? [];
+      if (!photos.some(isLocal)) continue;
+      const next: string[] = [];
+      for (const r of photos) next.push(isLocal(r) ? (await toCloud(r)) ?? r : r);
+      if (next.some((r, i) => r !== photos[i])) await supabase.from("posts").update({ photos: next }).eq("id", p.id);
+    }
+    const { data: dests } = await supabase.from("destinations").select("id,cover_url");
+    for (const d of dests ?? []) {
+      if (!isLocal(d.cover_url)) continue;
+      const c = await toCloud(d.cover_url);
+      if (c) await supabase.from("destinations").update({ cover_url: c }).eq("id", d.id);
+    }
+    const { data: places } = await supabase.from("places").select("id,photo_url").like("photo_url", "local:%");
+    for (const pl of places ?? []) {
+      const c = await toCloud(pl.photo_url);
+      if (c) await supabase.from("places").update({ photo_url: c }).eq("id", pl.id);
+    }
+    // Anciens mood boards gardés sur l'appareil → table mood_photos
+    const keys = await tx<IDBValidKey[]>("readonly", (s) => s.getAllKeys()).catch(() => [] as IDBValidKey[]);
+    for (const k of keys) {
+      if (typeof k !== "string" || !k.startsWith("board:")) continue;
+      const destId = k.slice(6);
+      const refs = (await tx<string[] | undefined>("readonly", (s) => s.get(k)).catch(() => undefined)) ?? [];
+      const rows: { destination_id: string; ref: string }[] = [];
+      for (const r of [...refs].reverse()) {
+        const c = isLocal(r) ? await toCloud(r) : r;
+        if (c) rows.push({ destination_id: destId, ref: c });
+      }
+      if (rows.length) {
+        const { error } = await supabase.from("mood_photos").insert(rows);
+        if (!error) await idbDel(k);
+      } else await idbDel(k);
+    }
+  } finally {
+    syncing = false;
+  }
+  return moved;
+}
+
+async function shrink(file: Blob, max: number, quality: number): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("jpeg"))), "image/jpeg", 0.84));
-}
-
-/* ───── Mood board d'une destination : liste de photos gardée sur cet appareil ───── */
-export async function getBoard(destId: string): Promise<string[]> {
-  return (await tx<string[] | undefined>("readonly", (s) => s.get(`board:${destId}`)).catch(() => undefined)) ?? [];
-}
-export async function setBoard(destId: string, refs: string[]) {
-  await tx("readwrite", (s) => s.put(refs, `board:${destId}`));
+  return await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("jpeg"))), "image/jpeg", quality));
 }
