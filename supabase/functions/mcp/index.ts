@@ -30,7 +30,9 @@ const RUBRIQUES = ["Observation archi", "Carnet de voyage", "Illustration", "Bon
 const FORMATS = ["photo", "carrousel", "reel", "story"];
 const POST_STATUS = ["idee", "a_preparer", "en_creation", "pret", "programme", "publie"];
 // Lecture seule par défaut. Pour autoriser l'écriture : secret MCP_ECRITURE = oui dans Supabase.
-const ALLOW_WRITE = Deno.env.get("MCP_ECRITURE") === "oui";
+const ALLOW_WRITE = ["oui", "yes", "true", "1"].includes(
+  (Deno.env.get("MCP_ECRITURE") ?? Deno.env.get("MCP_ÉCRITURE") ?? Deno.env.get("mcp_ecriture") ?? "").trim().toLowerCase(),
+);
 
 type Args = Record<string, unknown>;
 type Tool = {
