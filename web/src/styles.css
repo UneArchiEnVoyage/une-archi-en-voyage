@@ -435,3 +435,9 @@ a.feed-tile { display: block; }
 .feed-slot.over { background-color: #F1DCDA !important; }
 .feed.apercu li.upcoming .feed-tile { outline: none; }
 .feed.apercu li.upcoming .feed-tile img { opacity: 1; }
+.bloc-tabs { margin-bottom: 12px; }
+.bloc-tabs .chip small { opacity: .65; margin-left: 4px; font-size: 11px; }
+.bloc-tabs .add-chip { padding-left: 12px; padding-right: 12px; }
+.post-num { flex: none; width: 22px; text-align: center; font-family: var(--serif); font-size: 18px; color: var(--muted); }
+.bloc-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
+.bloc-actions .link-btn:not(:first-child) { color: var(--muted); font-size: 13px; }

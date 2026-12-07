@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon";
 import { DEST_KINDS, shortDate, statusLabel, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
 import { savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
+import { layoutBloc } from "./Feed";
 
 interface Props {
   destinations: Destination[];
@@ -73,8 +74,35 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
 }) {
   const [partner, setPartner] = useState("");
   const cover = d.cover_url ?? posts.find((p) => p.photos[0])?.photos[0];
-  const ready = posts.filter((p) => p.status === "pret").length;
-  const sorted = [...posts].sort((a, b) => (a.scheduled_at ?? "9").localeCompare(b.scheduled_at ?? "9"));
+  const ordered = [...blocs].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const loose = posts.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id));
+  const [sel, setSel] = useState<string | null>(null);
+  const current = sel === "ranger" && loose.length ? "ranger" : ordered.find((b) => b.id === sel)?.id ?? ordered[0]?.id ?? (loose.length ? "ranger" : null);
+  const currentBloc = ordered.find((b) => b.id === current) ?? null;
+  const chipLabel = (b: Bloc) => {
+    const short = b.name.replace(new RegExp(`^${d.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`, "i"), "").trim();
+    return short ? short.charAt(0).toUpperCase() + short.slice(1) : b.name;
+  };
+  const blocRows = currentBloc
+    ? layoutBloc(posts.filter((p) => p.bloc_id === currentBloc.id)).cells.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p)
+    : loose.map((p, i) => ({ p, n: i + 1 }));
+
+  async function newBloc() {
+    const name = prompt("Nom du nouveau bloc", `${d.name} bloc ${String(ordered.length + 1).padStart(2, "0")}`);
+    if (!name?.trim()) return;
+    const { data } = await supabase.from("blocs").insert({ name: name.trim(), destination_id: d.id }).select("id").single();
+    if (data) setSel(data.id);
+  }
+  async function renameBloc(b: Bloc) {
+    const name = prompt("Renommer le bloc", b.name);
+    if (name?.trim()) await supabase.from("blocs").update({ name: name.trim() }).eq("id", b.id);
+  }
+  async function deleteBloc(b: Bloc) {
+    const n = posts.filter((p) => p.bloc_id === b.id).length;
+    if (!confirm(`Supprimer « ${b.name} » ? ${n ? `Ses ${n} posts ne sont pas supprimés : ils passent dans « À ranger ».` : ""}`)) return;
+    await supabase.from("blocs").delete().eq("id", b.id);
+    setSel(null);
+  }
 
   async function addCollab() {
     if (!partner.trim()) return;
@@ -102,49 +130,40 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         )}
         {d.notes && <p className="dest-notes">{d.notes}</p>}
 
-        <div className="section-row">
-          <h3>Blocs</h3>
-          <span className="muted">{blocs.length}</span>
-        </div>
-        <ul className="post-rows">
-          {[...blocs].sort((a, b) => a.position - b.position).map((b) => {
-            const n = posts.filter((p) => p.bloc_id === b.id).length;
-            return (
-              <li key={b.id}>
-                <button onClick={() => {
-                  const name = prompt("Renommer le bloc (laisser vide pour le supprimer ; ses posts restent)", b.name);
-                  if (name === null) return;
-                  if (name.trim()) supabase.from("blocs").update({ name: name.trim() }).eq("id", b.id).then(() => {});
-                  else if (confirm(`Supprimer « ${b.name} » ? Ses ${n} posts restent, hors bloc.`)) supabase.from("blocs").delete().eq("id", b.id).then(() => {});
-                }}>
-                  <span className="post-text"><b>{b.name}</b><small>{n}/9 posts</small></span>
-                  <span className={`status-pill ${n >= 9 ? "s-pret" : ""}`}>{n >= 9 ? "Complet" : `${9 - n} à ajouter`}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <button className="link-btn" onClick={async () => {
-          const name = prompt("Nom du bloc", `${d.name} bloc ${String(blocs.length + 1).padStart(2, "0")}`);
-          if (name?.trim()) await supabase.from("blocs").insert({ name: name.trim(), destination_id: d.id });
-        }}><Icon name="plus" size={16} /> Nouveau bloc</button>
-
-        <div className="section-row">
-          <h3>Posts de la destination</h3>
-          <span className="muted">{posts.length} · {ready} prêt{ready > 1 ? "s" : ""}</span>
-        </div>
-        <ul className="post-rows">
-          {sorted.map((p) => (
-            <li key={p.id}>
-              <button onClick={() => onOpenPost(p)}>
-                <span className="post-thumb"><Photo src={p.photos[0]} /></span>
-                <span className="post-text"><b>{p.title || p.rubrique || "Post sans titre"}</b><small>{[p.rubrique, p.scheduled_at && shortDate(p.scheduled_at)].filter(Boolean).join(" · ")}</small></span>
-                <span className={`status-pill s-${p.status}`}>{statusLabel(p.status)}</span>
-              </button>
-            </li>
+        <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>
+        <div className="chips wrap bloc-tabs">
+          {ordered.map((b) => (
+            <button key={b.id} className={`chip ${current === b.id ? "on" : ""}`} onClick={() => setSel(b.id)}>
+              {chipLabel(b)} <small>{posts.filter((p) => p.bloc_id === b.id).length}/9</small>
+            </button>
           ))}
-        </ul>
-        <button className="link-btn" onClick={() => onOpenPost({ destination_id: d.id })}><Icon name="plus" size={16} /> Ajouter un post</button>
+          {loose.length > 0 && <button className={`chip ${current === "ranger" ? "on" : ""}`} onClick={() => setSel("ranger")}>À ranger <small>{loose.length}</small></button>}
+          <button className="chip add-chip" onClick={newBloc} aria-label="Nouveau bloc"><Icon name="plus" size={14} /></button>
+        </div>
+
+        {current && (
+          <>
+            <ul className="post-rows">
+              {blocRows.map(({ p, n }) => (
+                <li key={p!.id}>
+                  <button onClick={() => onOpenPost(p!)}>
+                    {currentBloc && <span className="post-num">{n}</span>}
+                    <span className="post-thumb"><Photo src={p!.photos[0]} /></span>
+                    <span className="post-text"><b>{p!.title || p!.rubrique || "Post sans titre"}</b><small>{[p!.rubrique, p!.scheduled_at && shortDate(p!.scheduled_at)].filter(Boolean).join(" · ")}</small></span>
+                    <span className={`status-pill s-${p!.status}`}>{statusLabel(p!.status)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {blocRows.length === 0 && <p className="hint">Aucun post dans ce bloc pour l'instant.</p>}
+            <div className="bloc-actions">
+              <button className="link-btn" onClick={() => onOpenPost(currentBloc ? { bloc_id: currentBloc.id, destination_id: d.id } : { destination_id: d.id })}><Icon name="plus" size={16} /> Ajouter un post</button>
+              {currentBloc && <button className="link-btn" onClick={() => renameBloc(currentBloc)}>Renommer</button>}
+              {currentBloc && <button className="link-btn" onClick={() => deleteBloc(currentBloc)}>Supprimer le bloc</button>}
+            </div>
+          </>
+        )}
+        {!current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Créer le premier bloc</button>}
 
         <div className="section-row"><h3>Idées</h3><span className="muted">{ideas.length}</span></div>
         {ideas.length === 0 ? <p className="hint">Ajoutez des idées depuis l'onglet Idées.</p> : (
