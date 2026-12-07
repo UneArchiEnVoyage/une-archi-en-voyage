@@ -2,7 +2,7 @@
 -- Toutes les tables sont privées : chaque ligne appartient à un utilisateur (user_id)
 -- et les règles RLS empêchent tout accès aux lignes d'un autre compte.
 
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 -- ---------------------------------------------------------------------------
 -- Lieux enregistrés
@@ -89,7 +89,7 @@ create index suggestions_user_idx on public.suggestions (user_id, status);
 -- ---------------------------------------------------------------------------
 create table public.share_tokens (
   user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
-  token      text not null unique default encode(gen_random_bytes(24), 'hex'),
+  token      text not null unique default encode(extensions.gen_random_bytes(24), 'hex'),
   created_at timestamptz not null default now()
 );
 
@@ -135,7 +135,7 @@ language plpgsql security definer set search_path = public as $$
 declare t text;
 begin
   insert into share_tokens (user_id) values (auth.uid())
-  on conflict (user_id) do update set token = encode(gen_random_bytes(24), 'hex')
+  on conflict (user_id) do update set token = encode(extensions.gen_random_bytes(24), 'hex')
   returning token into t;
   return t;
 end $$;
