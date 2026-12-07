@@ -19,8 +19,7 @@ jobs:
       - name: Solliciter la base
         run: |
           curl -fsS "${{ secrets.SUPABASE_URL }}/rest/v1/share_tokens?select=user_id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" > /dev/null
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" > /dev/null
           echo "Supabase est éveillé."
       - uses: actions/checkout@v4
       - name: Trace mensuelle

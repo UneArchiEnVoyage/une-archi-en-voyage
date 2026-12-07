@@ -45,10 +45,17 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 # ---------------------------------------------------------------------------
 # Supabase (API REST, clé de service : contourne les règles RLS, reste sur le serveur)
 # ---------------------------------------------------------------------------
+def auth_headers() -> dict:
+    """Nouvelles clés « sb_secret_… » : en-tête apikey seul ; anciennes clés JWT : les deux."""
+    h = {"apikey": SERVICE_KEY}
+    if not SERVICE_KEY.startswith("sb_"):
+        h["Authorization"] = f"Bearer {SERVICE_KEY}"
+    return h
+
+
 def sb(method: str, path: str, **kw) -> requests.Response:
     headers = {
-        "apikey": SERVICE_KEY,
-        "Authorization": f"Bearer {SERVICE_KEY}",
+        **auth_headers(),
         "Content-Type": "application/json",
         "Prefer": "return=representation",
     }
@@ -84,8 +91,7 @@ def upload_photo(user_id: str, name: str, path: Path) -> str:
         HTTP.post(
             f"{SUPABASE_URL}/storage/v1/object/photos/{obj}",
             headers={
-                "apikey": SERVICE_KEY,
-                "Authorization": f"Bearer {SERVICE_KEY}",
+                **auth_headers(),
                 "Content-Type": "image/jpeg",
                 "x-upsert": "true",
             },
