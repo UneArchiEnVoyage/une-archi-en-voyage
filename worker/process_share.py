@@ -291,8 +291,8 @@ class Media:
     images: list[Path] = field(default_factory=list)
 
 
-def fetch_media(url: str, workdir: Path) -> Media:
-    """Récupère légende + vidéo (ou photos d'un carrousel) avec yt-dlp, sans rien garder ensuite."""
+def fetch_info(url: str, workdir: Path) -> Media:
+    """Étape rapide : légende, auteur, étiquette de lieu (sans télécharger la vidéo)."""
     m = Media()
     info_cmd = ["yt-dlp", "--dump-single-json", "--no-warnings", "--no-playlist", url]
     res = subprocess.run(info_cmd, capture_output=True, text=True, timeout=120)
@@ -305,7 +305,32 @@ def fetch_media(url: str, workdir: Path) -> Media:
         m.author = info.get("uploader") or info.get("channel") or ""
         loc = info.get("location") or info.get("poi_name") or ""
         m.location_tag = loc if isinstance(loc, str) else json.dumps(loc, ensure_ascii=False)
+    if not m.caption and "tiktok.com" in url:
+        tiktok_oembed(url, m, workdir)
+    print(f"Infos : légende={len(m.caption)} car., étiquette={m.location_tag or '—'}")
+    return m
 
+
+def tiktok_oembed(url: str, m: Media, workdir: Path) -> None:
+    """Secours TikTok : le service public oEmbed donne la légende et la miniature."""
+    try:
+        r = HTTP.get("https://www.tiktok.com/oembed", params={"url": url}, timeout=30)
+        print("oEmbed TikTok :", r.status_code)
+        if r.ok:
+            o = r.json()
+            m.caption = m.caption or o.get("title") or ""
+            m.author = m.author or o.get("author_name") or ""
+            thumb = o.get("thumbnail_url")
+            if thumb and not m.images:
+                img = workdir / "miniature.jpg"
+                img.write_bytes(HTTP.get(thumb, timeout=30).content)
+                m.images.append(img)
+    except Exception as e:
+        print("oEmbed TikTok indisponible :", e)
+
+
+def download_media(url: str, m: Media, workdir: Path) -> Media:
+    """Étape lente, seulement si nécessaire : la vidéo (ou les photos d'un carrousel)."""
     dl = ["yt-dlp", "--no-warnings", "--no-playlist", "-f", "b[height<=720]/bv*[height<=720]+ba/b",
           "--merge-output-format", "mp4", "-o", str(workdir / "media.%(ext)s"), url]
     res = subprocess.run(dl, capture_output=True, text=True, timeout=300)
@@ -317,23 +342,7 @@ def fetch_media(url: str, workdir: Path) -> Media:
         elif p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
             m.images.append(p)
 
-    # Secours TikTok : le service public oEmbed donne la légende et la miniature.
-    if not (m.caption or m.video) and "tiktok.com" in url:
-        try:
-            r = HTTP.get("https://www.tiktok.com/oembed", params={"url": url}, timeout=30)
-            print("oEmbed TikTok :", r.status_code)
-            if r.ok:
-                o = r.json()
-                m.caption = o.get("title") or ""
-                m.author = o.get("author_name") or ""
-                thumb = o.get("thumbnail_url")
-                if thumb:
-                    img = workdir / "miniature.jpg"
-                    img.write_bytes(HTTP.get(thumb, timeout=30).content)
-                    m.images.append(img)
-        except Exception as e:
-            print("oEmbed TikTok indisponible :", e)
-    print(f"Récupéré : légende={len(m.caption)} car., vidéo={'oui' if m.video else 'non'}, images={len(m.images)}")
+    print(f"Vidéo : {'oui' if m.video else 'non'}, images={len(m.images)}")
     return m
 
 
@@ -384,7 +393,7 @@ Réponds uniquement en JSON : {{"places": [{{
 }}]}}"""
 
 
-def pick_models(client) -> list[str]:
+def pick_models(client, text_only: bool = False) -> list[str]:
     """Modèles « Flash » disponibles pour cette clé, du meilleur au moins bon (les noms changent souvent)."""
     if GEMINI_MODEL:
         return [GEMINI_MODEL]
@@ -392,7 +401,9 @@ def pick_models(client) -> list[str]:
     for m in client.models.list():
         name = (m.name or "").removeprefix("models/")
         actions = getattr(m, "supported_actions", None) or []
-        if "flash" in name and "generateContent" in actions and not re.search(r"lite|image|tts|audio|live|thinking|exp", name):
+        if "flash" in name and "generateContent" in actions and not re.search(r"image|tts|audio|live|thinking|exp", name):
+            if "lite" in name and not text_only:
+                continue
             names.append(name)
     def version(n: str):
         nums = re.findall(r"\d+(?:\.\d+)?", n)
@@ -400,6 +411,10 @@ def pick_models(client) -> list[str]:
     if not names:
         raise RuntimeError("Aucun modèle Gemini Flash disponible pour cette clé")
     ordered = sorted(names, key=version, reverse=True)
+    if text_only:  # pour du texte, les modèles « lite » sont rapides et moins saturés : on alterne
+        full = [n for n in ordered if "lite" not in n]
+        lite = [n for n in ordered if "lite" in n]
+        ordered = [x for pair in zip(full, lite) for x in pair] + full[len(lite):] + lite[len(full):]
     print("Modèles Gemini disponibles :", ", ".join(ordered))
     return ordered
 
@@ -409,7 +424,8 @@ def gemini_places(media: Media) -> list[dict]:
     from google.genai import types
 
     client = genai.Client(api_key=GEMINI_KEY)
-    models = pick_models(client)
+    text_only = not (media.video or media.images)
+    models = pick_models(client, text_only=text_only)
     parts: list = []
     uploaded = []
     if media.video:
@@ -428,8 +444,8 @@ def gemini_places(media: Media) -> list[dict]:
     try:
         resp, last_error = None, None
         # Gemini gratuit est parfois saturé : on réessaie, puis on passe au modèle suivant.
-        for model in models[:5]:
-            for attempt in range(2):
+        for model in models[:8]:
+            for attempt in range(1 if text_only else 2):
                 try:
                     resp = client.models.generate_content(
                         model=model,
@@ -522,16 +538,36 @@ def process(share_id: str) -> None:
                     "evidence": "Lien Google Maps partagé"}
             suggestions.append(build_suggestion(user_id, share_id, item, geo, None, workdir, 0))
         else:
-            media = fetch_media(url, workdir)
+            media = fetch_info(url, workdir)
             update_share(share_id, caption=(media.caption or media.title)[:2000] or None)
-            if not (media.video or media.images or media.caption):
-                raise RuntimeError("Contenu inaccessible (publication privée, supprimée ou bloquée)")
-            items = gemini_places(media)
+            items: list[dict] = []
+            # 1) Rapide : la légende seule suffit souvent (lieux listés par le créateur).
+            if (media.caption or media.title).strip():
+                caption_only = Media(caption=media.caption, title=media.title, author=media.author,
+                                     location_tag=media.location_tag)
+                try:
+                    items = gemini_places(caption_only)
+                except RuntimeError as e:
+                    print("Légende seule :", e)
+                print(f"Légende seule : {len(items)} lieu(x)")
+            # 2) Lent, seulement si besoin : la vidéo complète (image + son).
+            if not items:
+                download_media(url, media, workdir)
+                if not (media.video or media.images or media.caption):
+                    raise RuntimeError("Contenu inaccessible (publication privée, supprimée ou bloquée)")
+                items = gemini_places(media)
             if not items:
                 raise RuntimeError("Aucun lieu identifiable dans cette publication")
-            for i, item in enumerate(items[:15]):
+
+            from concurrent.futures import ThreadPoolExecutor
+
+            def one(args):
+                i, item = args
                 geo = geocode(item["name"], item.get("city"), item.get("country"))
-                suggestions.append(build_suggestion(user_id, share_id, item, geo, media.video, workdir, i))
+                return build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                suggestions.extend(pool.map(one, enumerate(items[:20])))
 
         existing = user_places(user_id)
         for s in suggestions:
