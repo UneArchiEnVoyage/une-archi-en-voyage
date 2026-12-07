@@ -59,11 +59,11 @@ export interface Category {
 }
 
 export const CATEGORIES: Category[] = [
-  { id: "architecture", label: "Architecture", color: "#3B302A", icon: "M4 20V10l8-6 8 6v10M9 20v-6h6v6" },
-  { id: "hotel", label: "Hôtels", color: "#8B7465", icon: "M3 18V8M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01" },
+  { id: "architecture", label: "Architecture", color: "#3F1116", icon: "M4 20V10l8-6 8 6v10M9 20v-6h6v6" },
+  { id: "hotel", label: "Hôtels", color: "#64343C", icon: "M3 18V8M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01" },
   { id: "cafe", label: "Cafés", color: "#A27B5C", icon: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M11 3v3" },
   { id: "restaurant", label: "Restaurants", color: "#B5863F", icon: "M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 21V3c-2 1.5-3 4-3 7h3" },
-  { id: "bar", label: "Bars", color: "#8C5E54", icon: "M5 4h14l-7 8zM12 12v8M8 20h8" },
+  { id: "bar", label: "Bars", color: "#6D2932", icon: "M5 4h14l-7 8zM12 12v8M8 20h8" },
   { id: "musee", label: "Musées", color: "#6E6A5E", icon: "M3 9l9-5 9 5M5 9v9M9.5 9v9M14.5 9v9M19 9v9M3 20h18" },
   { id: "nature", label: "Nature", color: "#5E6B4A", icon: "M12 3l6 9h-3l4 6H5l4-6H6zM12 18v3" },
   { id: "plage", label: "Plages", color: "#7D9590", icon: "M3 18c2 0 2-1.5 4.5-1.5S10 18 12 18s2.5-1.5 4.5-1.5S19 18 21 18M12 14V5M12 5c-4 0-7 2-7 5h14c0-3-3-5-7-5" },
