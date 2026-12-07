@@ -16,7 +16,7 @@ concurrency:
 jobs:
   analyse:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,9 +26,8 @@ jobs:
           cache-dependency-path: worker/requirements.txt
       - name: Installer les outils
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
           pip install -q -r worker/requirements.txt
-          pip install -q -U yt-dlp
       - name: Analyser
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
