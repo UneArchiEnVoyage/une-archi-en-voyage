@@ -179,6 +179,8 @@ def photon(query: str, limit: int = 5, bias: tuple[float, float] | None = None) 
     params = {"q": query, "limit": limit}
     if bias:
         params.update(lat=bias[0], lon=bias[1])
+    if _PHOTON_DOWN:
+        return []
     for attempt in range(2):
         try:
             r = HTTP.get("https://photon.komoot.io/api/", params=params, timeout=10)
@@ -186,6 +188,8 @@ def photon(query: str, limit: int = 5, bias: tuple[float, float] | None = None) 
             return r.json().get("features", []) if r.status_code == 200 else []
         except Exception as e:
             print("Photon :", str(e)[:120])
+    global _PHOTON_DOWN
+    _PHOTON_DOWN = True  # service injoignable : on passe directement aux secours
     return []
 
 
@@ -203,7 +207,79 @@ def photon_reverse(lat: float, lng: float) -> Geo | None:
     return g
 
 
+import threading
+
+_NOMINATIM_LOCK = threading.Lock()
+_PHOTON_DOWN = False
+
+
+def nominatim_search(query: str) -> Geo | None:
+    """Secours : Nominatim (OpenStreetMap), une requête par seconde maximum."""
+    with _NOMINATIM_LOCK:
+        try:
+            r = HTTP.get("https://nominatim.openstreetmap.org/search",
+                         params={"q": query, "format": "jsonv2", "addressdetails": 1, "limit": 1,
+                                 "accept-language": "fr"}, timeout=10)
+            rows = r.json() if r.status_code == 200 else []
+        except Exception as e:
+            print("Nominatim :", str(e)[:120])
+            rows = []
+        finally:
+            time.sleep(1.1)
+    if not rows:
+        return None
+    a = rows[0].get("address", {})
+    city = a.get("city") or a.get("town") or a.get("village") or a.get("municipality")
+    road = " ".join(x for x in [a.get("house_number"), a.get("road")] if x)
+    return Geo(
+        lat=float(rows[0]["lat"]), lng=float(rows[0]["lon"]),
+        address=", ".join(x for x in [road, a.get("postcode"), city, a.get("country")] if x) or None,
+        city=city, department=a.get("county"), region=a.get("state"), country=a.get("country"),
+        country_code=(a.get("country_code") or "").upper() or None,
+        osm_id=f"{rows[0].get('osm_type', '')[:1].upper()}{rows[0].get('osm_id')}" if rows[0].get("osm_id") else None,
+        osm_key=rows[0].get("category"), osm_value=rows[0].get("type"), precision="exact",
+    )
+
+
+def wikipedia_coords(name: str, city: str | None) -> Geo | None:
+    """Dernier secours pour les lieux connus : coordonnées de l'article Wikipédia."""
+    for lang in ("fr", "en"):
+        try:
+            r = HTTP.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+                "action": "query", "format": "json", "generator": "search", "gsrlimit": 1,
+                "gsrsearch": f"{name} {city or ''}".strip(), "prop": "coordinates"}, timeout=10)
+            for page in r.json().get("query", {}).get("pages", {}).values():
+                c = (page.get("coordinates") or [None])[0]
+                if c and similar(page.get("title", ""), name):
+                    return Geo(lat=c["lat"], lng=c["lon"], city=city, precision="exact")
+        except Exception:
+            continue
+    return None
+
+
 def geocode(name: str, city: str | None, country: str | None) -> Geo | None:
+    """Photon, puis Nominatim, puis Wikipédia ; sinon la ville seule (précision « ville »)."""
+    global _PHOTON_DOWN
+    if not _PHOTON_DOWN:
+        g = geocode_photon(name, city, country)
+        if g:
+            return g
+    full = ", ".join(x for x in [name, city, country] if x)
+    g = nominatim_search(full)
+    if g and similar(name, (g.address or "") + " " + name):
+        return g
+    g = wikipedia_coords(name, city)
+    if g:
+        return g
+    if city:
+        g = nominatim_search(", ".join(x for x in [city, country] if x))
+        if g:
+            g.precision = "ville"
+            return g
+    return None
+
+
+def geocode_photon(name: str, city: str | None, country: str | None) -> Geo | None:
     """Cherche le lieu précis, sinon la ville (précision « ville »)."""
     tries = [", ".join(x for x in [name, city, country] if x)]
     if city:
