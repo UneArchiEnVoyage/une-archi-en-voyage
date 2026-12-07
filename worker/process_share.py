@@ -39,7 +39,7 @@ HTTP.headers["User-Agent"] = USER_AGENT
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")
 
 
 # ---------------------------------------------------------------------------
@@ -384,11 +384,32 @@ Réponds uniquement en JSON : {{"places": [{{
 }}]}}"""
 
 
+def pick_model(client) -> str:
+    """Choisit le modèle « Flash » le plus récent disponible pour cette clé (les noms changent souvent)."""
+    if GEMINI_MODEL:
+        return GEMINI_MODEL
+    names = []
+    for m in client.models.list():
+        name = (m.name or "").removeprefix("models/")
+        actions = getattr(m, "supported_actions", None) or []
+        if "flash" in name and "generateContent" in actions and not re.search(r"lite|image|tts|audio|live|thinking|exp", name):
+            names.append(name)
+    def version(n: str):
+        nums = re.findall(r"\d+(?:\.\d+)?", n)
+        return (float(nums[0]) if nums else 0, "preview" not in n, -len(n))
+    if not names:
+        raise RuntimeError("Aucun modèle Gemini Flash disponible pour cette clé")
+    best = sorted(names, key=version)[-1]
+    print("Modèle Gemini :", best)
+    return best
+
+
 def gemini_places(media: Media) -> list[dict]:
     from google import genai
     from google.genai import types
 
     client = genai.Client(api_key=GEMINI_KEY)
+    model = pick_model(client)
     parts: list = []
     uploaded = []
     if media.video:
@@ -406,7 +427,7 @@ def gemini_places(media: Media) -> list[dict]:
     ))
     try:
         resp = client.models.generate_content(
-            model=GEMINI_MODEL,
+            model=model,
             contents=parts,
             config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
         )
