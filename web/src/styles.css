@@ -433,3 +433,5 @@ a.feed-tile { display: block; }
 .drag-ghost img { width: 100%; height: 100%; object-fit: cover; }
 .feed li.dragging { opacity: .35; }
 .feed-slot.over { background-color: #F1DCDA !important; }
+.feed.apercu li.upcoming .feed-tile { outline: none; }
+.feed.apercu li.upcoming .feed-tile img { opacity: 1; }

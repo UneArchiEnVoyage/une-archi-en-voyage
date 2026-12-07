@@ -282,7 +282,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
           <button className="btn primary" onClick={() => onOpen({})}><Icon name="plus" size={18} /> Préparer un post</button>
         </div>
       ) : (
-        <ul className={`feed ${reorder ? "reordering" : ""} ${picked ? "picking" : ""}`}>
+        <ul className={`feed ${mode === "apercu" ? "apercu" : ""} ${picked ? "picking" : ""}`}>
           {cells.map((c) => {
             if (c.kind === "label") {
               const g = c.group;
