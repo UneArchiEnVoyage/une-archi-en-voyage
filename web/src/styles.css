@@ -404,8 +404,15 @@ a.feed-tile { display: block; }
 .feed-label { align-items: center !important; }
 .feed-label > div:first-child { display: grid; }
 .feed-label .bloc-arrows button { width: 34px; height: 34px; font-size: 16px; }
-.feed-slot { border: 1.5px dashed var(--sand); background: transparent; }
+.feed-slot { border: 2px dashed #B79B87; background: transparent; }
 .feed-slot button { width: 100%; height: 100%; border: 0; background: none; color: var(--accent); cursor: pointer; display: grid; place-content: center; justify-items: center; gap: 2px; }
 .feed-slot button small, .nine-cell.empty small { font-size: 11px; color: var(--muted); }
 .feed-slot.over { border-color: var(--ink); background: #EFE3DC; }
-.nine-cell.empty { background: transparent; outline: 0; border: 1.5px dashed var(--sand); display: grid; place-content: center; justify-items: center; gap: 2px; color: var(--accent); }
+.nine-cell.empty { background: transparent; outline: 0; border: 2px dashed #B79B87; display: grid; place-content: center; justify-items: center; gap: 2px; color: var(--accent); }
+
+/* Déplacer : toucher un post, puis toucher sa nouvelle place */
+.feed.reordering li.upcoming { animation: none; cursor: pointer; }
+.feed li.picked .feed-tile { outline: 3px solid var(--accent); outline-offset: -3px; transform: scale(.94); transition: transform .15s; }
+.feed li.picked::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 13px; }
+.feed.reordering .feed-slot button small::before { content: "Ici · "; }
+.feed.picking .feed-slot { border-color: var(--accent); }

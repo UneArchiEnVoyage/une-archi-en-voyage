@@ -59,7 +59,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
   const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
   const [dest, setDest] = useState("tous");
   const [reorder, setReorder] = useState(false);
-  const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const destName = (id: string | null) => destinations.find((d) => d.id === id)?.name;
   const ig = useInstagramFeed(true);
 
@@ -153,13 +153,14 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     await supabase.from("blocs").update({ position }).eq("id", id);
   }
 
-  const keyAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-key]")?.dataset.key ?? null;
-  const dragHandlers = (id: string, enabled: boolean, onDrop: (id: string, over: string) => void) => enabled ? {
-    onPointerDown: (e: React.PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDrag({ id, over: null }); },
-    onPointerMove: (e: React.PointerEvent) => { if (drag) { const k = keyAt(e.clientX, e.clientY); if (k !== drag.over) setDrag({ ...drag, over: k }); } },
-    onPointerUp: () => { if (drag?.over) onDrop(drag.id, drag.over); setDrag(null); },
-    onPointerCancel: () => setDrag(null),
-  } : {};
+  /** Mode « Déplacer » : 1er toucher = choisir le post, 2e toucher = sa nouvelle place (case vide ou autre post à échanger). */
+  async function tapInReorder(key: string) {
+    if (!picked) { if (!key.startsWith("slot:")) setPicked(key); return; }
+    if (picked === key) { setPicked(null); return; }
+    const id = picked;
+    setPicked(null);
+    await dropPost(id, key);
+  }
 
   return (
     <div className="studio-page">
@@ -187,10 +188,10 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
       {mode === "feed" && (
         <div className="feed-bar">
           <span>{groups.reduce((n, g) => n + g.posts.length, 0)} à venir · {blocs.length} bloc{blocs.length > 1 ? "s" : ""}</span>
-          <button className={`link-btn ${reorder ? "on" : ""}`} onClick={() => setReorder((v) => !v)}><Icon name="move" size={16} /> {reorder ? "Terminé" : "Déplacer des posts"}</button>
+          <button className={`link-btn ${reorder ? "on" : ""}`} onClick={() => { setReorder((v) => !v); setPicked(null); }}><Icon name="move" size={16} /> {reorder ? "Terminé" : "Déplacer des posts"}</button>
         </div>
       )}
-      {reorder && <p className="hint feed-hint">Faites glisser un post sur un autre (ou sur une case vide d'un bloc) pour le déplacer.</p>}
+      {reorder && <p className="hint feed-hint">{picked ? "Touchez maintenant sa nouvelle place : une case vide, ou un autre post pour les échanger." : "Touchez le post à déplacer."}</p>}
 
       {mode === "blocs" ? (
         <>
@@ -233,7 +234,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
           <button className="btn primary" onClick={() => onOpen({})}><Icon name="plus" size={18} /> Préparer un post</button>
         </div>
       ) : (
-        <ul className={`feed ${reorder ? "reordering" : ""}`}>
+        <ul className={`feed ${reorder ? "reordering" : ""} ${picked ? "picking" : ""}`}>
           {cells.map((c) => {
             if (c.kind === "label") {
               const g = c.group;
@@ -257,11 +258,10 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             }
             if (c.kind === "slot") {
               const key = `slot:${c.group}:${c.num}`;
-              const over = drag?.over === key;
               const bloc = blocs.find((b) => b.id === c.group);
               return (
-                <li key={key} data-key={key} className={`feed-slot ${over ? "over" : ""}`}>
-                  <button disabled={reorder} onClick={() => onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${10 - c.num} de ce bloc`}>
+                <li key={key} className="feed-slot">
+                  <button onClick={() => reorder ? tapInReorder(key) : onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${10 - c.num} de ce bloc`}>
                     <Icon name="plus" size={18} />
                     <small>{10 - c.num}</small>
                   </button>
@@ -269,11 +269,9 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               );
             }
             const p = c.post;
-            const over = drag?.over === p.id && drag.id !== p.id;
             return (
-              <li key={p.id} data-key={p.id} className={`upcoming ${drag?.id === p.id ? "dragging" : ""} ${over ? "over" : ""}`}
-                {...dragHandlers(p.id, reorder, dropPost)}>
-                <button className="feed-tile" onClick={() => !reorder && onOpen(p)} tabIndex={reorder ? -1 : 0}>
+              <li key={p.id} className={`upcoming ${picked === p.id ? "picked" : ""}`}>
+                <button className="feed-tile" onClick={() => (reorder ? tapInReorder(p.id) : onOpen(p))}>
                   <Photo src={p.photos[0]} label={p.title || destName(p.destination_id) || "Post"} />
                   {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
                   {mode === "feed" && <b className="feed-date">{p.scheduled_at ? shortDate(p.scheduled_at) : "à dater"}</b>}
