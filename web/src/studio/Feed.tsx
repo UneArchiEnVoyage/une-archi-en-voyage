@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { shortDate, type Bloc, type Destination, type Post } from "./model";
@@ -60,6 +60,10 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
   const [dest, setDest] = useState("tous");
   const [reorder, setReorder] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+  // Glisser-déposer au doigt : appui long sur une photo, puis glisser jusqu'à la case voulue.
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number; over: string | null } | null>(null);
+  const press = useRef<{ id: string; x: number; y: number; timer: number } | null>(null);
+  const justDropped = useRef(false);
   const destName = (id: string | null) => destinations.find((d) => d.id === id)?.name;
   const ig = useInstagramFeed(true);
 
@@ -152,6 +156,55 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     setBlocs((all) => all.map((b) => (b.id === id ? { ...b, position } : b)));
     await supabase.from("blocs").update({ position }).eq("id", id);
   }
+
+  const keyAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-key]")?.dataset.key ?? null;
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: PointerEvent) => {
+      const k = keyAt(e.clientX, e.clientY);
+      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY, over: k } : d));
+    };
+    const up = () => {
+      const d = dragRef.current;
+      setDrag(null);
+      justDropped.current = true;
+      setTimeout(() => { justDropped.current = false; }, 400);
+      if (d?.over && d.over !== d.id) dropPost(d.id, d.over);
+    };
+    const block = (e: TouchEvent) => e.preventDefault(); // empêche la page de défiler pendant le glisser
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    document.addEventListener("touchmove", block, { passive: false });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      document.removeEventListener("touchmove", block);
+    };
+  }, [!!drag]);
+
+  const pressHandlers = (id: string) => mode !== "feed" || reorder ? {} : {
+    onPointerDown: (e: React.PointerEvent) => {
+      const x = e.clientX, y = e.clientY;
+      press.current = { id, x, y, timer: window.setTimeout(() => {
+        press.current = null;
+        try { navigator.vibrate?.(15); } catch { /* rien */ }
+        setDrag({ id, x, y, over: null });
+      }, 380) };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const p = press.current;
+      if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) { clearTimeout(p.timer); press.current = null; }
+    },
+    onPointerUp: () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } },
+    onPointerCancel: () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  };
+  const draggedPost = drag ? posts.find((p) => p.id === drag.id) : null;
 
   /** Mode « Déplacer » : 1er toucher = choisir le post, 2e toucher = sa nouvelle place (case vide ou autre post à échanger). */
   async function tapInReorder(key: string) {
@@ -260,7 +313,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               const key = `slot:${c.group}:${c.num}`;
               const bloc = blocs.find((b) => b.id === c.group);
               return (
-                <li key={key} className="feed-slot">
+                <li key={key} data-key={key} className={`feed-slot ${drag?.over === key ? "over" : ""}`}>
                   <button onClick={() => reorder ? tapInReorder(key) : onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${10 - c.num} de ce bloc`}>
                     <Icon name="plus" size={18} />
                     <small>{10 - c.num}</small>
@@ -270,8 +323,9 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             }
             const p = c.post;
             return (
-              <li key={p.id} className={`upcoming ${picked === p.id ? "picked" : ""}`}>
-                <button className="feed-tile" onClick={() => (reorder ? tapInReorder(p.id) : onOpen(p))}>
+              <li key={p.id} data-key={p.id} {...pressHandlers(p.id)}
+                className={`upcoming ${picked === p.id ? "picked" : ""} ${drag?.id === p.id ? "dragging" : ""} ${drag?.over === p.id && drag.id !== p.id ? "over" : ""}`}>
+                <button className="feed-tile" onClick={() => { if (justDropped.current || drag) return; if (reorder) tapInReorder(p.id); else onOpen(p); }}>
                   <Photo src={p.photos[0]} label={p.title || destName(p.destination_id) || "Post"} />
                   {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
                   {mode === "feed" && <b className="feed-date">{p.scheduled_at ? shortDate(p.scheduled_at) : "à dater"}</b>}
@@ -307,6 +361,11 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             </>
           )}
         </ul>
+      )}
+      {drag && draggedPost && (
+        <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>
+          <Photo src={draggedPost.photos[0]} label={draggedPost.title || "Post"} />
+        </div>
       )}
     </div>
   );
