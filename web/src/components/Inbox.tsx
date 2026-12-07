@@ -16,6 +16,7 @@ function friendlyError(e: string | null): string {
   if (/saturé|503|UNAVAILABLE|429|RESOURCE_EXHAUSTED/i.test(e)) return "l'IA est saturée pour le moment. Réessayez dans quelques minutes.";
   if (/inaccessible/i.test(e)) return "la publication n'a pas pu être récupérée (privée, supprimée ou bloquée).";
   if (/Aucun lieu/i.test(e)) return "aucun lieu identifiable dans cette publication.";
+  if (/interrompue|timed out|Timeout/i.test(e)) return "l'analyse a été interrompue. Réessayez.";
   return e.length > 140 ? "l'analyse a échoué." : e;
 }
 
@@ -23,8 +24,14 @@ export function Inbox({ suggestions, shares, places, reload }: { suggestions: Su
   const [busy, setBusy] = useState<string | null>(null);
   const shareById = new Map(shares.map((s) => [s.id, s]));
   const placeById = new Map(places.map((p) => [p.id, p]));
-  const running = shares.filter((s) => s.status === "en_attente" || s.status === "en_cours");
-  const failed = shares.filter((s) => s.status === "erreur").slice(0, 3);
+  // Une analyse « en cours » depuis plus de 8 minutes a été interrompue : on la traite comme un échec.
+  const stale = (s: Share) => Date.now() - new Date(s.created_at).getTime() > 8 * 60 * 1000;
+  const pending = (s: Share) => s.status === "en_attente" || s.status === "en_cours";
+  const running = shares.filter((s) => pending(s) && !stale(s));
+  const failed = shares
+    .filter((s) => s.status === "erreur" || (pending(s) && stale(s)))
+    .map((s) => (s.status === "erreur" ? s : { ...s, error: "analyse interrompue" }))
+    .slice(0, 3);
 
   async function accept(s: Suggestion, category: string) {
     setBusy(s.id);
