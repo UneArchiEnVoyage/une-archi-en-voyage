@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { FORMATS, POST_STATUSES, RUBRIQUES, toLocalInput, type Bloc, type Destination, type Post } from "./model";
-import { savePhoto } from "./localPhotos";
+import { photoFile, savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 
 interface Props {
@@ -169,6 +169,10 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
 
         {error && <p className="error">{error}</p>}
 
+        {photos.length > 0 && draft.status !== "publie" && (
+          <PublishBox photos={photos} caption={draft.caption ?? ""} onPublished={() => save("publie")} />
+        )}
+
         <div className="actions">
           <button className="btn primary" disabled={busy || uploading > 0} onClick={() => save(draft.scheduled_at && draft.status === "pret" ? "programme" : undefined)}>
             <Icon name="check" size={18} /> {draft.scheduled_at && draft.status === "pret" ? "Programmer" : "Enregistrer"}
@@ -185,6 +189,73 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+
+/**
+ * Publication semi-automatique : copie la légende puis ouvre le menu Partager de l'iPhone
+ * avec les photos d'origine du post. Rien n'est envoyé en ligne : l'iPhone les passe directement à Instagram.
+ */
+function PublishBox({ photos, caption, onPublished }: { photos: string[]; caption: string; onPublished: () => void }) {
+  const [files, setFiles] = useState<File[] | null>(null);
+  const [missing, setMissing] = useState(0);
+  const [step, setStep] = useState<"pret" | "partage" | "erreur">("pret");
+  const [error, setError] = useState("");
+
+  // Les fichiers sont préparés à l'avance : l'iPhone n'ouvre le menu Partager que juste après un toucher.
+  useEffect(() => {
+    let alive = true;
+    setFiles(null);
+    Promise.all(photos.map((p, i) => photoFile(p, `photo-${String(i + 1).padStart(2, "0")}`))).then((list) => {
+      if (!alive) return;
+      setMissing(list.filter((f) => !f).length);
+      setFiles(list.filter((f): f is File => !!f));
+    });
+    return () => { alive = false; };
+  }, [photos.join("|")]);
+
+  const canShare = !!files?.length && typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files }));
+
+  async function publish() {
+    if (!files?.length) return;
+    if (caption) navigator.clipboard?.writeText(caption).catch(() => undefined);
+    try {
+      await navigator.share({ files });
+      setStep("partage");
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") return;
+      setError((e as Error)?.message ?? String(e));
+      setStep("erreur");
+    }
+  }
+
+  return (
+    <div className="publish-box">
+      <b>Publier sur Instagram</b>
+      {files === null ? <p className="hint">Préparation des photos…</p> : missing > 0 && files.length === 0 ? (
+        <p className="hint">Les photos de ce post sont sur un autre appareil : publiez depuis celui où vous les avez ajoutées.</p>
+      ) : !canShare ? (
+        <p className="hint">Ce navigateur ne permet pas de partager des photos. Publiez depuis l'iPhone, avec l'appli ouverte depuis l'écran d'accueil.</p>
+      ) : step === "partage" ? (
+        <>
+          <p className="hint">Dans Instagram, collez la légende (elle est copiée) puis publiez. C'est fait ?</p>
+          <div className="actions">
+            <button className="btn primary" onClick={onPublished}>Oui, marquer comme publié</button>
+            <button className="btn ghost" onClick={() => setStep("pret")}>Pas encore</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="hint">
+            {files.length} photo{files.length > 1 ? "s" : ""} en qualité d'origine{missing > 0 ? ` (${missing} absente${missing > 1 ? "s" : ""} de cet appareil)` : ""}.
+            {caption ? " La légende sera copiée : collez-la dans Instagram." : ""} Choisissez Instagram dans le menu qui s'ouvre.
+          </p>
+          <button className="btn primary wide" onClick={publish}><Icon name="share" size={18} /> Publier sur Instagram</button>
+          {step === "erreur" && <p className="error">Le partage n'a pas abouti : {error}</p>}
+        </>
+      )}
     </div>
   );
 }
