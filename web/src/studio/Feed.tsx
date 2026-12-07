@@ -3,6 +3,7 @@ import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { shortDate, type Bloc, type Destination, type Post } from "./model";
 import { Photo } from "./Photo";
+import { useInstagramFeed } from "./instagram";
 
 interface Props {
   posts: Post[];
@@ -38,6 +39,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
   const [reorder, setReorder] = useState(false);
   const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
   const destName = (id: string | null) => destinations.find((d) => d.id === id)?.name;
+  const ig = useInstagramFeed(true);
 
   const { groups, published } = useMemo(() => {
     const upcoming = posts.filter((p) => p.status !== "publie");
@@ -106,7 +108,10 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
   return (
     <div className="studio-page">
       <header className="studio-head">
-        <div><p className="eyebrow">@unearchienvoyage</p><h1>Mon feed</h1></div>
+        <div>
+          <p className="eyebrow">@{ig.profile?.username ?? "unearchienvoyage"}{ig.profile?.followers_count != null ? ` · ${ig.profile.followers_count.toLocaleString("fr-FR")} abonnés` : ""}</p>
+          <h1>Mon feed</h1>
+        </div>
         <button className="round-btn" onClick={onAccount} aria-label="Mon compte">{initial}</button>
       </header>
 
@@ -154,7 +159,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             })}
           </ul>
         </>
-      ) : cells.length === 0 && shownPublished.length === 0 ? (
+      ) : cells.length === 0 && shownPublished.length === 0 && !ig.media.length ? (
         <div className="empty">
           <p>Votre feed est vide.</p>
           <button className="btn primary" onClick={() => onOpen({})}><Icon name="plus" size={18} /> Préparer un post</button>
@@ -196,16 +201,33 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               </li>
             );
           })}
-          {shownPublished.length > 0 && mode === "feed" && (
-            <li className="feed-label"><b>Déjà publié</b><span>{shownPublished.length}</span></li>
+          {ig.linked ? (
+            <>
+              {mode === "feed" && <li className="feed-label"><b>Sur Instagram</b><span>{ig.loading ? "mise à jour…" : `${ig.media.length} posts`}</span></li>}
+              {ig.media.map((m) => (
+                <li key={m.id}>
+                  <a className="feed-tile" href={m.permalink} target="_blank" rel="noreferrer" onClick={(e) => reorder && e.preventDefault()}>
+                    <img src={m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url} alt="" loading="lazy" draggable={false} />
+                    {m.media_type === "CAROUSEL_ALBUM" && <i className="feed-multi" aria-label="Carrousel" />}
+                    {m.media_type === "VIDEO" && <i className="feed-reel" aria-label="Reel">▶</i>}
+                  </a>
+                </li>
+              ))}
+            </>
+          ) : (
+            <>
+              {shownPublished.length > 0 && mode === "feed" && (
+                <li className="feed-label"><b>Déjà publié</b><span>{shownPublished.length}</span></li>
+              )}
+              {shownPublished.map((p) => (
+                <li key={p.id}>
+                  <button className="feed-tile" onClick={() => !reorder && onOpen(p)}>
+                    <Photo src={p.photos[0]} label={p.title || "Post"} />
+                  </button>
+                </li>
+              ))}
+            </>
           )}
-          {shownPublished.map((p) => (
-            <li key={p.id}>
-              <button className="feed-tile" onClick={() => !reorder && onOpen(p)}>
-                <Photo src={p.photos[0]} label={p.title || "Post"} />
-              </button>
-            </li>
-          ))}
         </ul>
       )}
     </div>

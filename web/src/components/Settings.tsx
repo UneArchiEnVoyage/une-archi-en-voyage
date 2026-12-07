@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { mcpEndpoint, shareEndpoint, supabase } from "../supabase";
 import type { Place } from "../model";
+import { callInstagram, clearInstagramCache } from "../studio/instagram";
 
 function download(name: string, content: string, type: string) {
   const a = document.createElement("a");
@@ -53,6 +54,8 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
   return (
     <section className="page">
       <header className="page-head"><h1>Réglages</h1><p className="muted">{email}</p></header>
+
+      <InstagramLink />
 
       <h2 className="section-title">Brancher ChatGPT ou Claude</h2>
       <p>Cette adresse donne à ChatGPT ou à Claude un accès <strong>en lecture seule</strong> à votre studio : posts, blocs, destinations, idées, collaborations et lieux. Jamais vos photos. Collez-la comme <strong>serveur MCP personnalisé</strong>, sans authentification.</p>
@@ -178,6 +181,61 @@ function Backup() {
         </label>
       </div>
       {msg && <p className="hint">{msg}</p>}
+    </>
+  );
+}
+
+
+/** Relier le compte Instagram (lecture du vrai feed). Le jeton est envoyé au serveur et n'est plus jamais affiché. */
+function InstagramLink() {
+  const [status, setStatus] = useState<{ linked: boolean; username: string | null; expires_at: string | null } | null>(null);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const refresh = () => callInstagram<{ linked: boolean; username: string | null; expires_at: string | null }>({ action: "status" })
+    .then(setStatus).catch((e) => setMsg({ ok: false, text: (e as Error).message }));
+  useEffect(() => { refresh(); }, []);
+
+  async function connect() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await callInstagram<{ username: string; account_type?: string }>({ action: "connect", token });
+      setToken("");
+      clearInstagramCache();
+      setMsg({ ok: true, text: `Compte @${r.username} relié${r.account_type ? ` (${r.account_type === "MEDIA_CREATOR" ? "créateur" : r.account_type === "BUSINESS" ? "professionnel" : r.account_type})` : ""}. Votre vrai feed apparaît dans l'onglet Feed.` });
+      refresh();
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    setBusy(false);
+  }
+
+  async function disconnect() {
+    if (!confirm("Délier le compte Instagram ? Le jeton est effacé du serveur.")) return;
+    await callInstagram({ action: "disconnect" }).catch(() => undefined);
+    clearInstagramCache();
+    refresh();
+  }
+
+  return (
+    <>
+      <h2 className="section-title">Mon compte Instagram</h2>
+      {status?.linked ? (
+        <>
+          <p>Relié à <strong>@{status.username}</strong>. L'appli lit votre feed publié (lecture seule : elle ne publie rien et n'envoie aucune photo).</p>
+          {status.expires_at && <p className="hint">L'accès se prolonge tout seul quand vous ouvrez l'appli. Sans ouverture pendant 60 jours, il faudra recoller un jeton.</p>}
+          <button className="btn ghost" onClick={disconnect}>Délier Instagram</button>
+        </>
+      ) : (
+        <>
+          <p>Pour afficher votre vrai feed, collez ici le jeton d'accès créé dans votre app Meta (Instagram → Configuration de l'API avec la connexion professionnelle Instagram → Générer un jeton).</p>
+          <div className="inline-add">
+            <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Jeton d'accès Instagram" />
+            <button className="btn small primary" disabled={busy || token.trim().length < 20} onClick={connect}>Relier</button>
+          </div>
+          <p className="hint">Ne collez ce jeton nulle part ailleurs, ni dans une conversation.</p>
+        </>
+      )}
+      {msg && <p className={msg.ok ? "hint" : "error"}>{msg.text}</p>}
     </>
   );
 }
