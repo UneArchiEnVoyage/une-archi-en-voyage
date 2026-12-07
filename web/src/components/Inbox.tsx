@@ -41,6 +41,7 @@ export function Inbox({ suggestions, shares, places, reload }: { suggestions: Su
       city: s.city, region: s.region, department: s.department, country: s.country,
       country_code: s.country_code, continent: s.continent, destination: s.city,
       photo_url: s.photo_url, photo_credit: s.photo_credit, osm_id: s.osm_id, website: s.website,
+      notes: s.evidence && !s.evidence.startsWith("Cité dans") ? s.evidence : null,
       source_url: share?.url ?? null, source_platform: share?.platform ?? null,
     });
     if (!error) await supabase.from("suggestions").update({ status: "accepte" }).eq("id", s.id);
@@ -108,6 +109,7 @@ function SuggestionCard({ s, share, duplicate, busy, onAccept, onReject }: {
         {s.precision === "inconnu" && <p className="warn">Lieu non situé sur la carte.</p>}
         {duplicate && <p className="warn">Peut-être déjà enregistré : « {duplicate.name} ».</p>}
         {s.evidence && <p className="evidence">{s.evidence}</p>}
+        {!s.photo_url && s.precision === "inconnu" && <p className="hint">Adresse et photo en cours de recherche…</p>}
         <div className="card-actions">
           <select aria-label="Catégorie" value={category} onChange={(e) => setCategory(e.target.value)}>
             {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}

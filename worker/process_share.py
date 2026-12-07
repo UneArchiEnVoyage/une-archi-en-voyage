@@ -302,7 +302,7 @@ def geocode_photon(name: str, city: str | None, country: str | None) -> Geo | No
 # Photos : Wikipédia / Wikimedia, puis site officiel, puis image de la vidéo
 # ---------------------------------------------------------------------------
 def wikipedia_photo(name: str, city: str | None) -> tuple[str, str] | None:
-    for lang in ("fr", "en"):
+    for lang in ("fr", "en", "sv", "it", "es", "de", "pt"):
         params = {
             "action": "query", "format": "json", "generator": "search",
             "gsrsearch": f"{name} {city or ''}".strip(), "gsrlimit": 3,
@@ -317,6 +317,29 @@ def wikipedia_photo(name: str, city: str | None) -> tuple[str, str] | None:
             thumb = p.get("thumbnail", {}).get("source")
             if thumb and similar(p.get("title", ""), name):
                 return thumb, f"Wikimedia Commons, via Wikipédia ({p['title']})"
+    return None
+
+
+def wikipedia_nearby_photo(lat: float, lng: float, names: list[str]) -> tuple[str, str] | None:
+    """Photo de l'article Wikipédia situé au même endroit (moins de 250 m), même si son titre diffère."""
+    for lang in ("fr", "en", "sv", "it", "es", "de"):
+        try:
+            r = HTTP.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+                "action": "query", "format": "json", "generator": "geosearch", "ggscoord": f"{lat}|{lng}",
+                "ggsradius": 250, "ggslimit": 5, "prop": "pageimages", "piprop": "thumbnail", "pithumbsize": 1200,
+            }, timeout=10)
+            pages = sorted(r.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+        except Exception:
+            continue
+        # D'abord une page dont le titre ressemble au lieu, sinon la plus proche avec une image
+        for p in pages:
+            if p.get("thumbnail") and any(n and similar(p.get("title", ""), n) for n in names):
+                return p["thumbnail"]["source"], f"Wikimedia Commons, via Wikipédia ({p['title']})"
+        if lang in ("fr", "en"):
+            continue
+        for p in pages[:1]:
+            if p.get("thumbnail"):
+                return p["thumbnail"]["source"], f"Wikimedia Commons, via Wikipédia ({p['title']})"
     return None
 
 
@@ -468,7 +491,9 @@ Auteur : {author}
 Étiquette de lieu : {location}
 
 Réponds uniquement en JSON : {{"places": [{{
-  "name": "nom officiel du lieu",
+  "name": "le nom tel que la créatrice l'écrit ou le dit, en français si elle parle français (ex. « Musée Vasa », « Hôtel de ville »)",
+  "official_name": "le nom officiel local, pour le retrouver sur une carte (ex. « Vasamuseet », « Stockholms stadshus »)",
+  "description": "en français, une phrase courte qui dit ce qu'est ce lieu (ex. « Musée d'un navire de guerre du XVIIe siècle »)",
   "city": "ville", "country": "pays",
   "category": "une valeur parmi : architecture, hotel, cafe, restaurant, bar, musee, nature, plage, point_de_vue, boutique, activite, autre",
   "timestamp_seconds": nombre (moment de la vidéo où le lieu se voit le mieux, ou null),
@@ -586,7 +611,7 @@ def build_suggestion(user_id: str, share_id: str, item: dict, geo: Geo | None,
         "name": item["name"].strip(),
         "category": normalise_category(item.get("category"), geo.osm_key if geo else None,
                                        geo.osm_value if geo else None),
-        "evidence": (item.get("evidence") or "")[:500] or None,
+        "evidence": (item.get("description") or item.get("evidence") or "")[:500] or None,
         "precision": geo.precision if geo else "inconnu",
     }
     if geo:
@@ -597,7 +622,12 @@ def build_suggestion(user_id: str, share_id: str, item: dict, geo: Geo | None,
     else:
         s.update(city=item.get("city"), country=item.get("country"))
 
-    photo = wikipedia_photo(s["name"], s.get("city"))
+    photo = None
+    for candidate in [item.get("official_name"), s["name"]]:
+        if candidate and not photo:
+            photo = wikipedia_photo(candidate, s.get("city"))
+    if not photo and geo and geo.precision == "exact":
+        photo = wikipedia_nearby_photo(geo.lat, geo.lng, [item.get("official_name") or "", s["name"]])
     if not photo and geo and geo.precision == "exact":
         website = nominatim_website(geo.osm_id)
         s["website"] = website
@@ -678,7 +708,8 @@ def process(share_id: str) -> None:
                 row = {"user_id": user_id, "share_id": share_id, "name": item["name"].strip(),
                        "category": normalise_category(item.get("category"), None, None),
                        "city": item.get("city"), "country": item.get("country"),
-                       "evidence": (item.get("evidence") or "")[:500] or None, "precision": "inconnu"}
+                       "evidence": (item.get("description") or item.get("evidence") or "")[:500] or None,
+                       "precision": "inconnu"}
                 row["duplicate_of"] = find_duplicate(row, existing)
                 first.append(row)
             created = sb("POST", "/rest/v1/suggestions", data=json.dumps(first)).json()
@@ -687,11 +718,14 @@ def process(share_id: str) -> None:
 
             def enrich(args):
                 i, (item, row) = args
-                try:
-                    geo = geocode(item["name"], item.get("city"), item.get("country"))
-                except Exception as e:
-                    print("Adresse introuvable :", item["name"], str(e)[:120])
-                    geo = None
+                geo = None
+                for candidate in [item.get("official_name"), item["name"]]:
+                    if not candidate or geo:
+                        continue
+                    try:
+                        geo = geocode(candidate, item.get("city"), item.get("country"))
+                    except Exception as e:
+                        print("Adresse introuvable :", candidate, str(e)[:120])
                 try:
                     full = build_suggestion(user_id, share_id, item, geo, media.video, workdir, i)
                 except Exception as e:
