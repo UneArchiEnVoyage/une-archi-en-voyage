@@ -428,8 +428,8 @@ def gemini_places(media: Media) -> list[dict]:
     try:
         resp, last_error = None, None
         # Gemini gratuit est parfois saturé : on réessaie, puis on passe au modèle suivant.
-        for model in models[:3]:
-            for attempt in range(3):
+        for model in models[:5]:
+            for attempt in range(2):
                 try:
                     resp = client.models.generate_content(
                         model=model,
@@ -444,19 +444,29 @@ def gemini_places(media: Media) -> list[dict]:
                     print(f"{model}, essai {attempt + 1} :", msg[:200])
                     if not any(code in msg for code in ("503", "429", "500", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
                         break
-                    time.sleep(10 * (attempt + 1))
+                    time.sleep(4)
             if resp is not None:
                 break
         if resp is None:
             raise RuntimeError("Gemini est saturé pour le moment, réessayez dans quelques minutes") from last_error
-        data = json.loads(resp.text or "{}")
+        raw = resp.text or "{}"
+        print("Réponse brute :", raw[:1500])
+        data = json.loads(raw)
     finally:
         for f in uploaded:  # ne rien laisser chez Google
             try:
                 client.files.delete(name=f.name)
             except Exception:
                 pass
-    places = data.get("places", []) if isinstance(data, dict) else []
+    if isinstance(data, list):
+        places = data
+    elif isinstance(data, dict):
+        places = data.get("places") or data.get("lieux") or next((v for v in data.values() if isinstance(v, list)), [])
+    else:
+        places = []
+    for p in places:
+        if isinstance(p, dict) and not p.get("name"):
+            p["name"] = p.get("nom") or p.get("place") or p.get("title")
     return [p for p in places if isinstance(p, dict) and p.get("name")]
 
 
