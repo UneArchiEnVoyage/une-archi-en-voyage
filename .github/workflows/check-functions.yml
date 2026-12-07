@@ -1,0 +1,13 @@
+name: Vérifier que les fonctions répondent (sans clé)
+on:
+  push:
+    paths: [".github/workflows/check-functions.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          for n in instagram bcp; do
+            printf "%s → " "$n"; curl -s -w " HTTP %{http_code}\n" -X POST "https://gqvlkkwcdnzqqhhnznnx.supabase.co/functions/v1/$n" -H 'content-type: application/json' -d '{}'
+          done
