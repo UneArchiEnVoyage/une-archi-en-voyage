@@ -58,7 +58,7 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
       <InstagramLink />
 
       <h2 className="section-title">Brancher ChatGPT ou Claude</h2>
-      <p>Cette adresse donne à ChatGPT ou à Claude un accès <strong>en lecture seule</strong> à votre studio : posts, blocs, destinations, idées, collaborations et lieux. Jamais vos photos. Collez-la comme <strong>serveur MCP personnalisé</strong>, sans authentification.</p>
+      <p>Cette adresse donne à ChatGPT ou à Claude l'accès à votre studio (lecture, ajouts et modifications, jamais de suppression) : posts, blocs, destinations, idées, collaborations et lieux. Jamais vos photos. Collez-la comme <strong>serveur MCP personnalisé</strong>, sans authentification.</p>
       <div className="copy-row">
         <span>Adresse</span><code>{token ? `${mcpEndpoint}?cle=${token.slice(0, 6)}…` : "…"}</code>
         <button className="btn ghost" disabled={!token} onClick={() => token && copy("mcp", `${mcpEndpoint}?cle=${token}`)}>{copied === "mcp" ? "Copié" : "Copier"}</button>
