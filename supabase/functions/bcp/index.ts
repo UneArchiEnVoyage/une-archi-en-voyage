@@ -29,12 +29,13 @@ const json = (body: unknown, status = 200) =>
 const RUBRIQUES = ["Observation archi", "Carnet de voyage", "Illustration", "Bonnes adresses", "Un autre regard"];
 const FORMATS = ["photo", "carrousel", "reel", "story"];
 const POST_STATUS = ["idee", "a_preparer", "en_creation", "pret", "programme", "publie"];
-// Lecture et écriture (ajouts et modifications ; aucune suppression, aucune photo).
+// Accès complet : lecture, ajouts, modifications et suppressions (à la demande de Maëlig). Jamais de photo de l'iPhone.
 // Pour revenir à la lecture seule : secret MCP_ECRITURE = non dans Supabase.
 const ALLOW_WRITE = (Deno.env.get("MCP_ECRITURE") ?? "").trim().toLowerCase() !== "non";
 
 type Args = Record<string, unknown>;
 type Tool = {
+  destructive?: boolean;
   name: string;
   title: string;
   description: string;
@@ -54,6 +55,16 @@ async function destinationId(uid: string, name: unknown): Promise<string | null 
     ?? (data ?? []).find((d) => d.name.toLowerCase().includes(n.toLowerCase()));
   if (hit) return hit.id;
   throw new Error(`Destination « ${n} » introuvable. Destinations existantes : ${(data ?? []).map((d) => d.name).join(", ") || "aucune"}.`);
+}
+
+async function blocId(uid: string, name: unknown): Promise<{ id: string; destination_id: string | null } | undefined> {
+  const n = str(name);
+  if (!n) return undefined;
+  const { data } = await db.from("blocs").select("id,name,destination_id").eq("user_id", uid);
+  const hit = (data ?? []).find((b) => b.name.toLowerCase() === n.toLowerCase())
+    ?? (data ?? []).find((b) => b.name.toLowerCase().includes(n.toLowerCase()));
+  if (hit) return hit;
+  throw new Error(`Bloc « ${n} » introuvable. Blocs existants : ${(data ?? []).map((b) => b.name).join(", ") || "aucun"}.`);
 }
 
 async function destNames(uid: string) {
@@ -235,17 +246,22 @@ const tools: Tool[] = [
   {
     name: "creer_post",
     title: "Créer un post",
-    description: "Prépare un nouveau post Instagram dans le studio (sans photos : elles s'ajoutent depuis l'appli).",
+    description: "Prépare un nouveau post Instagram dans le studio, éventuellement rangé dans un bloc. Les photos s'ajoutent depuis l'appli sur l'iPhone.",
     write: true,
     inputSchema: obj({
       titre: { type: "string" }, legende: { type: "string" }, destination: { type: "string" },
       rubrique: { type: "string", enum: RUBRIQUES }, format: { type: "string", enum: FORMATS },
       date_prevue: { type: "string", description: "Date et heure ISO 8601, heure de Paris si non précisé" },
       avancement: { type: "string", enum: POST_STATUS },
+      bloc: { type: "string", description: "Nom du bloc (ex. Budapest bloc 01) ; la destination en découle" },
+      lien_canva: { type: "string" },
     }, ["titre"]),
     async run(uid, a) {
+      const b = await blocId(uid, a.bloc);
       const { data, error } = await db.from("posts").insert({
-        user_id: uid, title: str(a.titre), caption: str(a.legende) ?? null, destination_id: (await destinationId(uid, a.destination)) ?? null,
+        user_id: uid, title: str(a.titre), caption: str(a.legende) ?? null,
+        destination_id: b?.destination_id ?? (await destinationId(uid, a.destination)) ?? null,
+        bloc_id: b?.id ?? null, canva_url: str(a.lien_canva) ?? null,
         rubrique: str(a.rubrique) ?? null, format: str(a.format) ?? "carrousel", scheduled_at: str(a.date_prevue) ?? null,
         status: str(a.avancement) ?? "a_preparer",
       }).select("id").single();
@@ -262,6 +278,7 @@ const tools: Tool[] = [
       id: { type: "string" }, titre: { type: "string" }, legende: { type: "string" }, destination: { type: "string" },
       rubrique: { type: "string", enum: RUBRIQUES }, format: { type: "string", enum: FORMATS },
       date_prevue: { type: "string" }, avancement: { type: "string", enum: POST_STATUS },
+      bloc: { type: "string", description: "Nom du bloc où ranger le post" }, lien_canva: { type: "string" },
     }, ["id"]),
     async run(uid, a) {
       const patch: Record<string, unknown> = {};
@@ -272,6 +289,12 @@ const tools: Tool[] = [
       if (a.date_prevue !== undefined) patch.scheduled_at = str(a.date_prevue) ?? null;
       if (a.avancement !== undefined) patch.status = a.avancement;
       if (a.destination !== undefined) patch.destination_id = (await destinationId(uid, a.destination)) ?? null;
+      if (a.lien_canva !== undefined) patch.canva_url = str(a.lien_canva) ?? null;
+      if (a.bloc !== undefined) {
+        const b = await blocId(uid, a.bloc);
+        patch.bloc_id = b?.id ?? null;
+        if (b?.destination_id) patch.destination_id = b.destination_id;
+      }
       const { data, error } = await db.from("posts").update(patch).eq("user_id", uid).eq("id", a.id as string).select("id");
       if (error) throw error;
       if (!data?.length) throw new Error("Post introuvable.");
@@ -315,6 +338,161 @@ const tools: Tool[] = [
       return { ok: true, id: data.id };
     },
   },
+  /* ───── Blocs ───── */
+  {
+    name: "creer_bloc", title: "Créer un bloc", write: true,
+    description: "Crée un bloc de 9 publications pour une destination. Il est placé en haut du feed (publié en dernier).",
+    inputSchema: obj({ nom: { type: "string" }, destination: { type: "string" } }, ["destination"]),
+    async run(uid, a) {
+      const did = await destinationId(uid, a.destination);
+      const { count } = await db.from("blocs").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("destination_id", did!);
+      const { data: d } = await db.from("destinations").select("name").eq("id", did!).single();
+      const name = str(a.nom) ?? `${d?.name ?? "Bloc"} bloc ${String((count ?? 0) + 1).padStart(2, "0")}`;
+      const { data, error } = await db.from("blocs").insert({ user_id: uid, name, destination_id: did }).select("id").single();
+      if (error) throw error;
+      return { ok: true, id: data.id, nom: name };
+    },
+  },
+  {
+    name: "renommer_bloc", title: "Renommer un bloc", write: true,
+    description: "Renomme un bloc.",
+    inputSchema: obj({ bloc: { type: "string" }, nouveau_nom: { type: "string" } }, ["bloc", "nouveau_nom"]),
+    async run(uid, a) {
+      const b = await blocId(uid, a.bloc);
+      const { error } = await db.from("blocs").update({ name: str(a.nouveau_nom) }).eq("user_id", uid).eq("id", b!.id);
+      if (error) throw error;
+      return { ok: true };
+    },
+  },
+  {
+    name: "deplacer_bloc", title: "Déplacer un bloc", write: true,
+    description: "Place un bloc entier juste avant ou juste après un autre bloc dans le feed (ses posts suivent). « avant » = plus haut dans le feed.",
+    inputSchema: obj({ bloc: { type: "string" }, position: { type: "string", enum: ["avant", "apres"] }, reference: { type: "string", description: "Nom du bloc de référence" } }, ["bloc", "position", "reference"]),
+    async run(uid, a) {
+      const b = await blocId(uid, a.bloc), r = await blocId(uid, a.reference);
+      const { data } = await db.from("blocs").select("id,position").eq("user_id", uid).order("position", { ascending: false });
+      const list = (data ?? []).filter((x) => x.id !== b!.id);
+      const i = list.findIndex((x) => x.id === r!.id);
+      const above = a.position === "avant" ? list[i - 1] : list[i];
+      const below = a.position === "avant" ? list[i] : list[i + 1];
+      const pos = !above ? below.position + 1000 : !below ? above.position - 1000 : (above.position + below.position) / 2;
+      const { error } = await db.from("blocs").update({ position: pos }).eq("id", b!.id);
+      if (error) throw error;
+      return { ok: true };
+    },
+  },
+  {
+    name: "supprimer_bloc", title: "Supprimer un bloc", write: true, destructive: true,
+    description: "Supprime un bloc. Ses posts ne sont pas supprimés : ils restent, à ranger dans un autre bloc.",
+    inputSchema: obj({ bloc: { type: "string" } }, ["bloc"]),
+    async run(uid, a) {
+      const b = await blocId(uid, a.bloc);
+      const { error } = await db.from("blocs").delete().eq("user_id", uid).eq("id", b!.id);
+      if (error) throw error;
+      return { ok: true };
+    },
+  },
+  /* ───── Modifications ───── */
+  {
+    name: "modifier_idee", title: "Modifier une idée", write: true,
+    description: "Modifie une idée (texte, détail, destination, rubrique, format). Seuls les champs fournis changent.",
+    inputSchema: obj({ id: { type: "string" }, idee: { type: "string" }, detail: { type: "string" }, destination: { type: "string" }, rubrique: { type: "string", enum: RUBRIQUES }, format: { type: "string", enum: FORMATS } }, ["id"]),
+    async run(uid, a) {
+      const patch: Record<string, unknown> = {};
+      if (a.idee !== undefined) patch.text = str(a.idee);
+      if (a.detail !== undefined) patch.detail = str(a.detail) ?? null;
+      if (a.rubrique !== undefined) patch.rubrique = str(a.rubrique) ?? null;
+      if (a.format !== undefined) patch.format = str(a.format) ?? null;
+      if (a.destination !== undefined) patch.destination_id = (await destinationId(uid, a.destination)) ?? null;
+      const { data, error } = await db.from("ideas").update(patch).eq("user_id", uid).eq("id", a.id as string).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Idée introuvable.");
+      return { ok: true };
+    },
+  },
+  {
+    name: "modifier_destination", title: "Modifier une destination", write: true,
+    description: "Modifie une destination (nom, pays, type, statut, lien de liste Google Maps, notes).",
+    inputSchema: obj({ destination: { type: "string", description: "Nom actuel" }, nom: { type: "string" }, pays: { type: "string" }, type: { type: "string", enum: ["voyage", "escapade", "bretagne"] }, statut: { type: "string", enum: ["a_venir", "en_cours", "termine"] }, liste_google_maps: { type: "string" }, notes: { type: "string" } }, ["destination"]),
+    async run(uid, a) {
+      const did = await destinationId(uid, a.destination);
+      const patch: Record<string, unknown> = {};
+      if (a.nom !== undefined) patch.name = str(a.nom);
+      if (a.pays !== undefined) patch.country = str(a.pays) ?? null;
+      if (a.type !== undefined) patch.kind = a.type;
+      if (a.statut !== undefined) patch.status = a.statut;
+      if (a.liste_google_maps !== undefined) patch.maps_list_url = str(a.liste_google_maps) ?? null;
+      if (a.notes !== undefined) patch.notes = str(a.notes) ?? null;
+      const { error } = await db.from("destinations").update(patch).eq("user_id", uid).eq("id", did!);
+      if (error) throw error;
+      return { ok: true };
+    },
+  },
+  {
+    name: "modifier_collaboration", title: "Modifier une collaboration", write: true,
+    description: "Modifie une collaboration (partenaire, type, date, livrable, statut, notes).",
+    inputSchema: obj({ id: { type: "string" }, partenaire: { type: "string" }, type: { type: "string", enum: ["hotel", "restaurant", "activite", "autre"] }, date: { type: "string" }, a_livrer: { type: "string" }, statut: { type: "string", enum: ["en_discussion", "confirme", "livre"] }, notes: { type: "string" } }, ["id"]),
+    async run(uid, a) {
+      const patch: Record<string, unknown> = {};
+      if (a.partenaire !== undefined) patch.partner = str(a.partenaire);
+      if (a.type !== undefined) patch.kind = a.type;
+      if (a.date !== undefined) patch.date = str(a.date) ?? null;
+      if (a.a_livrer !== undefined) patch.deliverable = str(a.a_livrer) ?? null;
+      if (a.statut !== undefined) patch.status = a.statut;
+      if (a.notes !== undefined) patch.notes = str(a.notes) ?? null;
+      const { data, error } = await db.from("collabs").update(patch).eq("user_id", uid).eq("id", a.id as string).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Collaboration introuvable.");
+      return { ok: true };
+    },
+  },
+  {
+    name: "modifier_lieu", title: "Modifier un lieu", write: true,
+    description: "Modifie un lieu de la carte (statut : a_decouvrir, a_visiter, visite ; catégorie ; notes ; destination).",
+    inputSchema: obj({ id: { type: "string" }, statut: { type: "string", enum: ["a_decouvrir", "a_visiter", "visite"] }, categorie: { type: "string" }, notes: { type: "string" }, destination: { type: "string" } }, ["id"]),
+    async run(uid, a) {
+      const patch: Record<string, unknown> = {};
+      if (a.statut !== undefined) patch.status = a.statut;
+      if (a.categorie !== undefined) patch.category = str(a.categorie);
+      if (a.notes !== undefined) patch.notes = str(a.notes) ?? null;
+      if (a.destination !== undefined) patch.destination_id = (await destinationId(uid, a.destination)) ?? null;
+      const { data, error } = await db.from("places").update(patch).eq("user_id", uid).eq("id", a.id as string).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Lieu introuvable.");
+      return { ok: true };
+    },
+  },
+  {
+    name: "ajouter_image_par_lien", title: "Ajouter une image par lien", write: true,
+    description: "Ajoute à un post une image déjà en ligne, par son adresse web (https://…). Ne peut pas ajouter une photo de l'iPhone : celles-ci restent sur l'appareil et s'ajoutent depuis l'appli.",
+    inputSchema: obj({ id: { type: "string", description: "Id du post" }, url: { type: "string" } }, ["id", "url"]),
+    async run(uid, a) {
+      const url = str(a.url);
+      if (!url || !/^https:\/\//.test(url)) throw new Error("Adresse d'image invalide (https:// attendu).");
+      const { data: p } = await db.from("posts").select("photos").eq("user_id", uid).eq("id", a.id as string).maybeSingle();
+      if (!p) throw new Error("Post introuvable.");
+      const { error } = await db.from("posts").update({ photos: [...(p.photos ?? []), url] }).eq("id", a.id as string);
+      if (error) throw error;
+      return { ok: true };
+    },
+  },
+  /* ───── Suppressions (à la demande de Maëlig) ───── */
+  ...([
+    ["supprimer_post", "Supprimer un post", "posts", "Supprime définitivement un post (ses photos restent sur l'iPhone)."],
+    ["supprimer_idee", "Supprimer une idée", "ideas", "Supprime définitivement une idée."],
+    ["supprimer_collaboration", "Supprimer une collaboration", "collabs", "Supprime définitivement une collaboration."],
+    ["supprimer_lieu", "Supprimer un lieu", "places", "Supprime définitivement un lieu de la carte."],
+    ["supprimer_destination", "Supprimer une destination", "destinations", "Supprime définitivement une destination. Ses posts, blocs et idées ne sont pas supprimés mais n'y sont plus rattachés."],
+  ] as const).map(([name, title, table, description]): Tool => ({
+    name, title, description, write: true, destructive: true,
+    inputSchema: obj({ id: { type: "string" } }, ["id"]),
+    async run(uid, a) {
+      const { data, error } = await db.from(table).delete().eq("user_id", uid).eq("id", a.id as string).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Élément introuvable.");
+      return { ok: true };
+    },
+  })),
 ];
 
 const INSTRUCTIONS =
@@ -335,7 +513,7 @@ async function handle(msg: Rpc, uid: string) {
       return ok({
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "une-archi-en-voyage", title: "Une archi en voyage", version: "1.0.0" },
+        serverInfo: { name: "une-archi-en-voyage", title: "Une archi en voyage", version: "1.1.0" },
         instructions: INSTRUCTIONS,
       });
     }
@@ -345,7 +523,7 @@ async function handle(msg: Rpc, uid: string) {
       return ok({
         tools: tools.filter((t) => ALLOW_WRITE || !t.write).map((t) => ({
           name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
-          annotations: { title: t.title, readOnlyHint: !t.write, destructiveHint: false, openWorldHint: false },
+          annotations: { title: t.title, readOnlyHint: !t.write, destructiveHint: !!t.destructive, openWorldHint: false },
         })),
       });
     case "tools/call": {
