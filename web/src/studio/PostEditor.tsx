@@ -104,28 +104,39 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
           <input value={draft.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Ex. Les toits de Gamla Stan" />
         </label>
 
-        <label className="field"><span>Destination</span>
-          <select value={draft.destination_id ?? ""} onChange={(e) => set({ destination_id: e.target.value || null })}>
-            <option value="">—</option>
-            {destinations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-
         <label className="field"><span>Bloc</span>
-          <select value={draft.bloc_id ?? ""} onChange={async (e) => {
-            if (e.target.value === "__new") {
-              const d = destinations.find((x) => x.id === draft.destination_id);
-              const n = blocs.filter((b) => b.destination_id === (draft.destination_id ?? null)).length + 1;
-              const name = prompt("Nom du bloc", `${d?.name ?? "Bloc"} bloc ${String(n).padStart(2, "0")}`);
-              if (!name) return;
-              const { data } = await supabase.from("blocs").insert({ name, destination_id: draft.destination_id || null }).select("id").single();
-              if (data) set({ bloc_id: data.id });
-            } else set({ bloc_id: e.target.value || null });
+          <select value={draft.bloc_id ? `b:${draft.bloc_id}` : draft.destination_id ? `d:${draft.destination_id}` : ""} onChange={async (e) => {
+            const v = e.target.value;
+            if (v.startsWith("b:")) {
+              const bloc = blocs.find((b) => b.id === v.slice(2));
+              set({ bloc_id: bloc?.id ?? null, destination_id: bloc?.destination_id ?? null });
+            } else if (v.startsWith("d:")) {
+              set({ bloc_id: null, destination_id: v.slice(2) });
+            } else if (v.startsWith("new:")) {
+              const destId = v.slice(4);
+              const d = destinations.find((x) => x.id === destId);
+              const n = blocs.filter((b) => b.destination_id === destId).length + 1;
+              const name = prompt("Nom du nouveau bloc", `${d?.name ?? "Bloc"} bloc ${String(n).padStart(2, "0")}`);
+              if (!name?.trim()) return;
+              const { data } = await supabase.from("blocs").insert({ name: name.trim(), destination_id: destId }).select("id").single();
+              if (data) set({ bloc_id: data.id, destination_id: destId });
+            } else {
+              set({ bloc_id: null, destination_id: null });
+            }
           }}>
-            <option value="">Hors bloc</option>
-            {blocs.filter((b) => !draft.destination_id || b.destination_id === draft.destination_id || b.id === draft.bloc_id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            <option value="__new">+ Nouveau bloc…</option>
+            <option value="">Aucun</option>
+            {destinations.map((d) => (
+              <optgroup key={d.id} label={d.name}>
+                {blocs.filter((b) => b.destination_id === d.id).sort((x, y) => x.position - y.position).map((b) => (
+                  <option key={b.id} value={`b:${b.id}`}>{b.name}</option>
+                ))}
+                <option value={`new:${d.id}`}>+ Nouveau bloc {d.name}…</option>
+                <option value={`d:${d.id}`}>{d.name}, hors bloc</option>
+              </optgroup>
+            ))}
+            {blocs.filter((b) => !b.destination_id).map((b) => <option key={b.id} value={`b:${b.id}`}>{b.name}</option>)}
           </select>
+          {destinations.length === 0 && <small className="hint">Créez d'abord une destination (onglet Destinations) pour y ranger vos blocs.</small>}
         </label>
 
         <div className="field"><span>Rubrique</span>
