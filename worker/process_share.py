@@ -30,6 +30,7 @@ from pathlib import Path
 
 import requests
 
+from caption_parser import parse_caption
 from geo import continent_for, normalise_category
 
 USER_AGENT = "UneArchiEnVoyage/0.1 (application personnelle)"
@@ -423,8 +424,11 @@ def gemini_places(media: Media) -> list[dict]:
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=GEMINI_KEY)
     text_only = not (media.video or media.images)
+    # Délai maximum par appel : l'IA gratuite peut rester bloquée de longues minutes.
+    client = genai.Client(api_key=GEMINI_KEY,
+                          http_options=types.HttpOptions(timeout=(20 if text_only else 60) * 1000))
+    deadline = time.time() + (35 if text_only else 120)
     models = pick_models(client, text_only=text_only)
     parts: list = []
     uploaded = []
@@ -445,6 +449,8 @@ def gemini_places(media: Media) -> list[dict]:
         resp, last_error = None, None
         # Gemini gratuit est parfois saturé : on réessaie, puis on passe au modèle suivant.
         for model in models[:8]:
+            if time.time() > deadline:
+                break
             for attempt in range(1 if text_only else 2):
                 try:
                     resp = client.models.generate_content(
@@ -458,9 +464,11 @@ def gemini_places(media: Media) -> list[dict]:
                     last_error = e
                     msg = str(e)
                     print(f"{model}, essai {attempt + 1} :", msg[:200])
-                    if not any(code in msg for code in ("503", "429", "500", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+                    if not any(code in msg.upper() for code in ("503", "429", "500", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "TIMEOUT", "TIMED OUT", "DEADLINE")):
                         break
-                    time.sleep(4)
+                    if time.time() > deadline:
+                        break
+                    time.sleep(2)
             if resp is not None:
                 break
         if resp is None:
@@ -550,6 +558,10 @@ def process(share_id: str) -> None:
                 except RuntimeError as e:
                     print("Légende seule :", e)
                 print(f"Légende seule : {len(items)} lieu(x)")
+                # 1 bis) Secours sans IA : les listes ligne par ligne de la légende.
+                if not items:
+                    items = parse_caption(media.caption)
+                    print(f"Lecture directe de la légende : {len(items)} lieu(x)")
             # 2) Lent, seulement si besoin : la vidéo complète (image + son).
             if not items:
                 download_media(url, media, workdir)
@@ -559,7 +571,23 @@ def process(share_id: str) -> None:
             if not items:
                 raise RuntimeError("Aucun lieu identifiable dans cette publication")
 
+            from collections import Counter
             from concurrent.futures import ThreadPoolExecutor
+
+            # Lieux sans ville (lecture directe) : on devine la ville majoritaire de la publication.
+            if items and not any(it.get("city") for it in items):
+                def first_hit(it):
+                    feats = photon(it["name"], limit=1)
+                    return _geo_from_feature(feats[0], "exact") if feats else None
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    hits = [g for g in pool.map(first_hit, items[:12]) if g and g.city]
+                if hits:
+                    city, _ = Counter(g.city for g in hits).most_common(1)[0]
+                    country = next(g.country for g in hits if g.city == city)
+                    print("Ville déduite :", city, country)
+                    for it in items:
+                        it.setdefault("city", city)
+                        it.setdefault("country", country)
 
             def one(args):
                 i, item = args
