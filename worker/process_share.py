@@ -179,6 +179,7 @@ def photon(query: str, limit: int = 5, bias: tuple[float, float] | None = None) 
     params = {"q": query, "limit": limit}
     if bias:
         params.update(lat=bias[0], lon=bias[1])
+    global _PHOTON_DOWN
     if _PHOTON_DOWN:
         return []
     for attempt in range(2):
@@ -188,7 +189,6 @@ def photon(query: str, limit: int = 5, bias: tuple[float, float] | None = None) 
             return r.json().get("features", []) if r.status_code == 200 else []
         except Exception as e:
             print("Photon :", str(e)[:120])
-    global _PHOTON_DOWN
     _PHOTON_DOWN = True  # service injoignable : on passe directement aux secours
     return []
 
