@@ -396,7 +396,7 @@ def pick_model(client) -> str:
             names.append(name)
     def version(n: str):
         nums = re.findall(r"\d+(?:\.\d+)?", n)
-        return (float(nums[0]) if nums else 0, "preview" not in n, -len(n))
+        return ("preview" not in n, float(nums[0]) if nums else 0, -len(n))
     if not names:
         raise RuntimeError("Aucun modèle Gemini Flash disponible pour cette clé")
     best = sorted(names, key=version)[-1]
