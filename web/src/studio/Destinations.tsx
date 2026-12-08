@@ -314,7 +314,16 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
   }
 
   async function remove() {
-    if (!d.id || !confirm("Supprimer cette destination ? Ses posts sont conservés.")) return;
+    if (!d.id) return;
+    const [{ data: bl }, { data: ps }] = await Promise.all([
+      supabase.from("blocs").select("id").eq("destination_id", d.id),
+      supabase.from("posts").select("id").eq("destination_id", d.id),
+    ]);
+    const nb = bl?.length ?? 0, np = ps?.length ?? 0;
+    if (!confirm(`Supprimer « ${d.name} »${nb ? ` et ses ${nb} bloc${nb > 1 ? "s" : ""}` : ""} ?`)) return;
+    const withPosts = np > 0 && confirm(`Supprimer aussi ses ${np} post${np > 1 ? "s" : ""} ?\n\nOK : ils sont supprimés.\nAnnuler : ils sont gardés dans le feed, « à ranger dans un bloc ».`);
+    if (withPosts) await supabase.from("posts").delete().eq("destination_id", d.id);
+    if (nb) await supabase.from("blocs").delete().eq("destination_id", d.id);
     await supabase.from("destinations").delete().eq("id", d.id);
     onClose(true);
   }

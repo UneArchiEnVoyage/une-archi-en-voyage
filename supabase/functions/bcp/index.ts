@@ -542,11 +542,12 @@ const tools: Tool[] = [
     ["supprimer_idee", "Supprimer une idée", "ideas", "Supprime définitivement une idée."],
     ["supprimer_collaboration", "Supprimer une collaboration", "collabs", "Supprime définitivement une collaboration."],
     ["supprimer_lieu", "Supprimer un lieu", "places", "Supprime définitivement un lieu de la carte."],
-    ["supprimer_destination", "Supprimer une destination", "destinations", "Supprime définitivement une destination. Ses posts, blocs et idées ne sont pas supprimés mais n'y sont plus rattachés."],
+    ["supprimer_destination", "Supprimer une destination", "destinations", "Supprime définitivement une destination et ses blocs. Ses posts et idées sont gardés (posts « à ranger dans un bloc »)."],
   ] as const).map(([name, title, table, description]): Tool => ({
     name, title, description, write: true, destructive: true,
     inputSchema: obj({ id: { type: "string" } }, ["id"]),
     async run(uid, a) {
+      if (table === "destinations") await db.from("blocs").delete().eq("user_id", uid).eq("destination_id", a.id as string);
       const { data, error } = await db.from(table).delete().eq("user_id", uid).eq("id", a.id as string).select("id");
       if (error) throw error;
       if (!data?.length) throw new Error("Élément introuvable.");

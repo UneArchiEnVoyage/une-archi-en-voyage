@@ -27,7 +27,12 @@ export function useStudio(userId: string | undefined) {
     if (p.data) setPosts(p.data as Post[]);
     if (i.data) setIdeas(i.data as Idea[]);
     if (c.data) setCollabs(c.data as Collab[]);
-    if (b.data) setBlocs(b.data as Bloc[]);
+    if (b.data) {
+      // Blocs vides restés sans destination (destination supprimée) : on les retire.
+      const orphans = (b.data as Bloc[]).filter((x) => !x.destination_id && !(p.data ?? []).some((y) => (y as Post).bloc_id === x.id));
+      if (orphans.length) supabase.from("blocs").delete().in("id", orphans.map((x) => x.id)).then(() => undefined);
+      setBlocs((b.data as Bloc[]).filter((x) => !orphans.includes(x)));
+    }
     setMissingBlocs(Boolean(b.error));
     setReady(true);
   }, [userId]);
