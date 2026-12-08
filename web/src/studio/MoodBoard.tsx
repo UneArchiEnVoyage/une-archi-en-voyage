@@ -51,7 +51,7 @@ export function MoodBoard({ destId }: { destId: string }) {
         <p className="hint">Ajoutez des photos en vrac : ambiances, matières, couleurs, inspirations…</p>
       )}
       {items && items.length > 0 && (
-        <div className="mood">
+        <div className={`mood mood-n${Math.min(items.length, 3)}`}>
           {items.map((m) => (
             <button key={m.id} className="mood-item" onClick={() => setZoom(m)}><Photo src={m.ref} /></button>
           ))}
