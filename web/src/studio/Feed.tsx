@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon";
 import { shortDate, type Bloc, type Destination, type Post } from "./model";
 import { Photo } from "./Photo";
 import { useInstagramFeed } from "./instagram";
+import { incoherence, orderByDate, saveUpdates, swapBlocDates } from "./dateSync";
 
 interface Props {
   posts: Post[];
@@ -58,6 +59,12 @@ export function layoutBloc(blocPosts: Post[]): { cells: (Post | null)[]; num: Ma
 export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount }: Props) {
   const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
   const [showEmpty, setShowEmpty] = useState(false);
+  const [toast, setToast] = useState<{ text: string; actions: { label: string; run?: () => void }[] } | null>(null);
+  const applyUpdates = async (ups: { id: string; patch: Partial<Post> }[]) => {
+    if (!ups.length) return;
+    setPosts((all) => all.map((p) => { const u = ups.find((x) => x.id === p.id); return u ? { ...p, ...u.patch } : p; }));
+    await saveUpdates(ups);
+  };
   const [dest, setDest] = useState("tous");
   const reorder = false;
   const [picked, setPicked] = useState<string | null>(null);
@@ -149,6 +156,32 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     });
     setPosts((all) => all.map((p) => (updates.has(p.id) ? { ...p, ...updates.get(p.id) } : p)));
     await Promise.all(changed.map(([pid, u]) => supabase.from("posts").update(u).eq("id", pid)));
+
+    // Vérifie que la nouvelle place colle avec la date de publication
+    const next = posts.map((p) => (updates.has(p.id) ? { ...p, ...updates.get(p.id) } : p));
+    const bad = incoherence(feedSequence(next), id);
+    const moved = next.find((p) => p.id === id)!;
+    if (bad && moved.scheduled_at) {
+      const other = bad.before ?? bad.after!;
+      const when = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+      setToast({
+        text: `Ce post est prévu le ${when(moved.scheduled_at)}, mais il est placé ${bad.before ? "au-dessus d'un" : "en dessous d'un"} post prévu le ${when(other.scheduled_at!)}. Sur Instagram, le plus récent est en haut.`,
+        actions: [
+          ...(moved.bloc_id === other.bloc_id ? [{ label: "Échanger leurs dates", run: () => applyUpdates([
+            { id: moved.id, patch: { scheduled_at: other.scheduled_at } }, { id: other.id, patch: { scheduled_at: moved.scheduled_at } }]) }] : []),
+          { label: "Remettre dans l'ordre des dates", run: () => applyUpdates(orderByDate(next, moved.bloc_id ?? null)) },
+          { label: "Garder ainsi" },
+        ],
+      });
+    }
+  }
+
+  /** Ordre réel du feed, de haut en bas, pour un état donné des posts. */
+  function feedSequence(list: Post[]): Post[] {
+    const up = list.filter((p) => p.status !== "publie");
+    const out: Post[] = up.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)).sort(byPos);
+    for (const b of [...blocs].sort(byPos)) out.push(...layoutBloc(up.filter((p) => p.bloc_id === b.id)).cells.filter((p): p is Post => !!p));
+    return out;
   }
 
   const usedBlocIds = new Set(posts.filter((p) => p.status !== "publie" && p.bloc_id).map((p) => p.bloc_id));
@@ -161,6 +194,25 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     const position = between(sortedBlocs, id, target, dir === 1);
     setBlocs((all) => all.map((b) => (b.id === id ? { ...b, position } : b)));
     await supabase.from("blocs").update({ position }).eq("id", id);
+
+    // Le bloc qui se retrouve en dessous doit être publié avant : on propose de redistribuer les dates.
+    const lower = dir === 1 ? id : target.id;
+    const upper = dir === 1 ? target.id : id;
+    const dates = (bid: string) => posts.filter((p) => p.bloc_id === bid && p.scheduled_at && p.status !== "publie").map((p) => p.scheduled_at!).sort();
+    const lo = dates(lower), hi = dates(upper);
+    if (lo.length && hi.length && lo[lo.length - 1] > hi[0]) {
+      const name = (bid: string) => blocs.find((b) => b.id === bid)?.name ?? "";
+      setToast({
+        text: `« ${name(lower)} » est maintenant sous « ${name(upper)} », mais ses dates sont plus tardives. Décaler les dates pour suivre le nouvel ordre ? (les heures sont gardées)`,
+        actions: [
+          { label: "Décaler les dates", run: () => applyUpdates(swapBlocDates(posts, lower, upper)).then(() => {
+            const after = posts.map((p) => { const u = swapBlocDates(posts, lower, upper).find((x) => x.id === p.id); return u ? { ...p, ...u.patch } : p; });
+            return applyUpdates([...orderByDate(after, lower), ...orderByDate(after, upper)]);
+          }) },
+          { label: "Garder les dates" },
+        ],
+      });
+    }
   }
 
   const keyAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-key]")?.dataset.key ?? null;
@@ -362,6 +414,16 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             </>
           )}
         </ul>
+      )}
+      {toast && (
+        <div className="feed-toast" role="status">
+          <p>{toast.text}</p>
+          <div>
+            {toast.actions.map((a) => (
+              <button key={a.label} className={a.run ? "btn small primary" : "btn small ghost"} onClick={() => { setToast(null); a.run?.(); }}>{a.label}</button>
+            ))}
+          </div>
+        </div>
       )}
       {drag && draggedPost && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>

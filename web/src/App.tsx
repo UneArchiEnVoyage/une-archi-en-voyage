@@ -104,7 +104,7 @@ export default function App() {
         {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
           collabs={studio.collabs} blocs={studio.blocs} onOpenPost={setEditing}
           openRequest={openDest} onOpenHandled={() => setOpenDest(null)} onOpenMap={() => setTab("carte")} />}
-        {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing}
+        {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing} setPosts={studio.setPosts}
           onNew={(d) => { const at = new Date(d); at.setHours(18, 0, 0, 0); setEditing({ scheduled_at: at.toISOString() }); }} />}
         {tab === "idees" && <Ideas ideas={studio.ideas} destinations={studio.destinations} onMakePost={setEditing} />}
         {tab === "carte" && <TravelMap destinations={studio.destinations} onBack={() => setTab("destinations")} onOpen={(id) => { setOpenDest(id); setTab("destinations"); }} />}
@@ -116,7 +116,7 @@ export default function App() {
       </main>
 
       {selected && <PlaceSheet place={selected} onClose={() => setSelectedId(null)} />}
-      {editing && <PostEditor post={editing} destinations={studio.destinations} blocs={studio.blocs} onClose={() => { setEditing(null); studio.reload(); }} />}
+      {editing && <PostEditor post={editing} destinations={studio.destinations} blocs={studio.blocs} allPosts={studio.posts} onClose={() => { setEditing(null); studio.reload(); }} />}
       {adding && <AddLink initial={sharedLink} onClose={() => setAdding(false)} />}
 
       <nav className="tabbar">

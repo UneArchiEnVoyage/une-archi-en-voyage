@@ -3,16 +3,18 @@ import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { FORMATS, POST_STATUSES, RUBRIQUES, toLocalInput, type Bloc, type Destination, type Post } from "./model";
 import { photoFile, savePhoto } from "./localPhotos";
+import { orderByDate, saveUpdates } from "./dateSync";
 import { Photo } from "./Photo";
 
 interface Props {
   post: Partial<Post> | null;
   destinations: Destination[];
   blocs: Bloc[];
+  allPosts: Post[];
   onClose: () => void;
 }
 
-export function PostEditor({ post, destinations, blocs, onClose }: Props) {
+export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Props) {
   const [draft, setDraft] = useState<Partial<Post>>({
     format: "carrousel", status: "a_preparer", photos: [], ...post,
   });
@@ -58,11 +60,18 @@ export function PostEditor({ post, destinations, blocs, onClose }: Props) {
       canva_url: draft.canva_url?.trim() || null,
       photos,
     };
-    const { error } = draft.id
-      ? await supabase.from("posts").update(row).eq("id", draft.id)
-      : await supabase.from("posts").insert(row);
+    const res = draft.id
+      ? await supabase.from("posts").update(row).eq("id", draft.id).select("*").single()
+      : await supabase.from("posts").insert(row).select("*").single();
     setBusy(false);
-    if (error) return setError("Enregistrement impossible : " + error.message);
+    if (res.error) return setError("Enregistrement impossible : " + res.error.message);
+    // Date ou bloc changés : le feed suit l'ordre des dates
+    const saved = res.data as Post;
+    const before = allPosts.find((x) => x.id === saved.id);
+    if (!before || before.scheduled_at !== saved.scheduled_at || before.bloc_id !== saved.bloc_id) {
+      const next = [...allPosts.filter((x) => x.id !== saved.id), saved];
+      await saveUpdates(orderByDate(next, saved.bloc_id ?? null)).catch(() => undefined);
+    }
     onClose();
   }
 
