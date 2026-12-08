@@ -43,7 +43,7 @@ export function countryCode(name: string | null): string | null {
 }
 
 /* ───── Zone exacte de chaque destination (contour de la ville, île ou région), via OpenStreetMap ───── */
-const ZONES_KEY = "archi-zones-v5"; // v5 : lieu précis seulement (département, île ou région nommée)
+const ZONES_KEY = "archi-zones-v6"; // v5 : lieu précis seulement (département, île ou région nommée)
 type Zone = { region: GeoJSON.Geometry | null; lieu: GeoJSON.Geometry | null };
 type ZoneCache = Record<string, Zone | null>;
 const readZones = (): ZoneCache => { try { return JSON.parse(localStorage.getItem(ZONES_KEY) ?? "{}"); } catch { return {}; } };
@@ -64,7 +64,7 @@ async function fetchZone(d: Destination): Promise<Zone | null> {
     const r = new URL("https://nominatim.openstreetmap.org/reverse");
     r.searchParams.set("lat", lat); r.searchParams.set("lon", lon); r.searchParams.set("zoom", String(zoom));
     r.searchParams.set("format", "jsonv2"); r.searchParams.set("polygon_geojson", "1");
-    r.searchParams.set("polygon_threshold", "0.005"); r.searchParams.set("accept-language", "fr");
+    r.searchParams.set("polygon_threshold", "0.002"); r.searchParams.set("accept-language", "fr");
     const res = await fetch(r).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     await wait();
     return res;
@@ -79,7 +79,7 @@ async function fetchZone(d: Destination): Promise<Zone | null> {
     const u = new URL("https://nominatim.openstreetmap.org/search");
     u.searchParams.set("q", d.country ? `${part}, ${d.country}` : part);
     u.searchParams.set("format", "jsonv2"); u.searchParams.set("limit", "1");
-    u.searchParams.set("polygon_geojson", "1"); u.searchParams.set("polygon_threshold", "0.005");
+    u.searchParams.set("polygon_geojson", "1"); u.searchParams.set("polygon_threshold", "0.002");
     u.searchParams.set("accept-language", "fr");
     const hit = (await fetch(u).then((x) => (x.ok ? x.json() : [])).catch(() => []))[0];
     await wait();
@@ -103,6 +103,8 @@ function circle([lng, lat]: [number, number], km: number): GeoJSON.Polygon {
   }
   return { type: "Polygon", coordinates: [pts] };
 }
+
+const hdCache = new Map<string, GeoJSON.Feature>();
 
 const DEP_CODE: Record<string, string> = { "Côtes-d’Armor": "22", "Finistère": "29", "Ille-et-Vilaine": "35", "Morbihan": "56" };
 type St = "fait" | "a_venir";
@@ -163,8 +165,14 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       const firstSymbol = m.getStyle().layers?.find((l) => l.type === "symbol")?.id;
       m.addSource("pays", { type: "geojson", data: world });
       m.addSource("bzh", { type: "geojson", data: bzh });
-      m.addLayer({ id: "pays-fill", type: "fill", source: "pays", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.85 } }, firstSymbol);
-      m.addLayer({ id: "pays-line", type: "line", source: "pays", paint: { "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
+      // Forme simple de tous les pays : invisible, sert seulement à savoir quel pays on touche.
+      m.addLayer({ id: "pays-fill", type: "fill", source: "pays", paint: { "fill-color": "rgba(0,0,0,0)" } }, firstSymbol);
+      // Contours détaillés (1:10 000 000), chargés seulement pour les pays colorés.
+      m.addSource("pays-hd", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "pays-hd-fill", type: "fill", source: "pays-hd", paint: {
+        "fill-color": ["case", ["==", ["get", "status"], "fait"], COLORS.paysFait, COLORS.paysAVenir], "fill-opacity": 0.9 } }, firstSymbol);
+      m.addLayer({ id: "pays-hd-line", type: "line", source: "pays-hd", paint: {
+        "line-color": ["case", ["==", ["get", "status"], "fait"], "#7E3640", "#D6A6A2"], "line-width": 0.6 } }, firstSymbol);
       m.addLayer({ id: "bzh-fill", type: "fill", source: "bzh", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.92 } }, firstSymbol);
       m.addLayer({ id: "bzh-line", type: "line", source: "bzh", filter: ["in", ["get", "code"], ["literal", []]], paint: { "line-color": "#4A1820", "line-width": 0.8 } }, firstSymbol);
       m.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -203,17 +211,25 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
-    const fait = [...byCountry].filter(([, l]) => statusOf(l) === "fait").map(([c]) => c);
-    const avenir = [...byCountry].filter(([, l]) => statusOf(l) === "a_venir").map(([c]) => c);
-    m.setPaintProperty("pays-fill", "fill-color", ["case",
-      ["in", ["get", "code"], ["literal", fait]], COLORS.paysFait,
-      ["in", ["get", "code"], ["literal", avenir]], COLORS.paysAVenir,
-      "rgba(0,0,0,0)"]);
+    let cancelled = false;
+    (async () => {
+      const feats: GeoJSON.Feature[] = [];
+      for (const [code, list] of byCountry) {
+        let f = hdCache.get(code);
+        if (!f) {
+          f = await fetch(`${import.meta.env.BASE_URL}geo/c/${code}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          if (f) hdCache.set(code, f);
+        }
+        if (f) feats.push({ ...f, properties: { code, status: statusOf(list) } });
+      }
+      if (!cancelled) (m.getSource("pays-hd") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: feats });
+    })();
     const dFait = [...byDep].filter(([, l]) => statusOf(l) === "fait").map(([c]) => c);
     m.setFilter("bzh-line", ["in", ["get", "code"], ["literal", dFait]]);
     m.setPaintProperty("bzh-fill", "fill-color", ["case",
       ["in", ["get", "code"], ["literal", dFait]], COLORS.lieuFait,
       "rgba(0,0,0,0)"]);
+    return () => { cancelled = true; };
   }, [ready, byCountry, byDep]);
 
   // Recherche des contours manquants (1 par seconde, règle d'OpenStreetMap), gardés sur l'appareil.
