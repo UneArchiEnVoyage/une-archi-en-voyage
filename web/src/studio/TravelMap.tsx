@@ -192,12 +192,14 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       m.addSource("bzh", { type: "geojson", data: bzh });
       // Forme simple de tous les pays : invisible, sert seulement à savoir quel pays on touche.
       m.addLayer({ id: "pays-fill", type: "fill", source: "pays", paint: { "fill-color": "rgba(0,0,0,0)" } }, firstSymbol);
+      // Contour blanc très fin de tous les pays (les pays colorés ont leur contour détaillé ci-dessous)
+      m.addLayer({ id: "pays-line", type: "line", source: "pays", paint: { "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
       // Contours détaillés (1:10 000 000), chargés seulement pour les pays colorés.
       m.addSource("pays-hd", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "pays-hd-fill", type: "fill", source: "pays-hd", paint: {
         "fill-color": ["case", ["==", ["get", "status"], "fait"], COLORS.paysFait, COLORS.paysAVenir], "fill-opacity": 0.9 } }, firstSymbol);
       m.addLayer({ id: "pays-hd-line", type: "line", source: "pays-hd", paint: {
-        "line-color": ["case", ["==", ["get", "status"], "fait"], "#7E3640", "#D6A6A2"], "line-width": 0.6 } }, firstSymbol);
+        "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
       m.addLayer({ id: "bzh-fill", type: "fill", source: "bzh", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.92 } }, firstSymbol);
       m.addLayer({ id: "bzh-line", type: "line", source: "bzh", filter: ["in", ["get", "code"], ["literal", []]], paint: { "line-color": "#4A1820", "line-width": 0.8 } }, firstSymbol);
       m.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -247,7 +249,9 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
         }
         if (f) feats.push({ ...f, properties: { code, status: statusOf(list) } });
       }
-      if (!cancelled) (m.getSource("pays-hd") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: feats });
+      if (cancelled) return;
+      (m.getSource("pays-hd") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: feats });
+      m.setFilter("pays-line", ["!", ["in", ["get", "code"], ["literal", [...byCountry.keys()]]]]);
     })();
     const dFait = [...byDep].filter(([, l]) => statusOf(l) === "fait").map(([c]) => c);
     m.setFilter("bzh-line", ["in", ["get", "code"], ["literal", dFait]]);
