@@ -205,7 +205,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
     <div className={embedded ? "dest-embedded" : "dest-detail"}>
       {embedded ? (
         <div className="embedded-head">
-          <small>{[d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : "À venir", d.start_date && tripDates(d)].filter(Boolean).join(" · ")}</small>
+          <small>{[d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : "À venir"].filter(Boolean).join(" · ")}</small>
           <button className="link-btn" onClick={onEdit}>Modifier {d.name}</button>
         </div>
       ) : (
@@ -216,7 +216,6 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         <div className="dest-hero-text">
           <small>{[DEST_KINDS.find((k) => k.id === d.kind)?.label, d.kind === "bretagne" ? d.department : d.country].filter(Boolean).join(" · ")}</small>
           <h1>{d.name}</h1>
-          {d.start_date && <small className="hero-dates">{[tripDates(d), durationOf(d) && `${durationOf(d)} jours`, seasonOf(d)].filter(Boolean).join(" · ")}</small>}
         </div>
       </div>
       )}
@@ -227,7 +226,6 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         ) : (
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
-        <TripDates d={d} />
         {cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
         {showChips && <>
