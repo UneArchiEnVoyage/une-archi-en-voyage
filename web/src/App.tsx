@@ -16,6 +16,7 @@ import { Icon } from "./components/Icon";
 import { GoogleExplore } from "./components/GoogleExplore";
 import { useStudio } from "./studio/useStudio";
 import type { Post } from "./studio/model";
+import { Home } from "./studio/Home";
 import { Feed } from "./studio/Feed";
 import { PostEditor } from "./studio/PostEditor";
 import { Destinations } from "./studio/Destinations";
@@ -24,7 +25,7 @@ import { Ideas } from "./studio/Ideas";
 import { syncLocalPhotos } from "./studio/localPhotos";
 import { TravelMap } from "./studio/TravelMap";
 
-type Tab = "feed" | "destinations" | "calendrier" | "idees" | "carte" | "liste" | "valider" | "reglages";
+type Tab = "accueil" | "feed" | "destinations" | "calendrier" | "idees" | "carte" | "liste" | "valider" | "reglages";
 const PLACE_TABS: Tab[] = ["carte", "liste", "valider"];
 
 /** Lien reçu par le menu Partager d'Android (?partage&url=…&text=…) */
@@ -50,7 +51,7 @@ function sheetTitle(places: Place[]): string {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).has("partage") ? "carte" : "feed"));
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).has("partage") ? "carte" : "accueil"));
   const [editing, setEditing] = useState<Partial<Post> | null>(null);
   const [openDest, setOpenDest] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -99,6 +100,9 @@ export default function App() {
         {!studio.missingTables && studio.missingBlocs && studio.ready && !PLACE_TABS.includes(tab) && tab !== "reglages" && (
           <p className="notice error setup-note">Les blocs de 9 ne sont pas encore activés : lancez le fichier « blocs » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
         )}
+        {tab === "accueil" && <Home destinations={studio.destinations} posts={studio.posts} blocs={studio.blocs}
+          onOpenDest={(id) => { setOpenDest(id); setTab("destinations"); }} onAllDest={() => setTab("destinations")}
+          onNewPost={() => setEditing({})} onSettings={() => setTab("reglages")} />}
         {tab === "feed" && <Feed posts={studio.posts} blocs={studio.blocs} destinations={studio.destinations} setPosts={studio.setPosts}
           setBlocs={studio.setBlocs} onOpen={setEditing} onAccount={() => setTab("reglages")} />}
         {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
@@ -111,7 +115,7 @@ export default function App() {
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
         {tab === "valider" && <button className="link-btn back-link page-back" onClick={() => setTab("carte")}><Icon name="back" size={16} /> Carte</button>}
         {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} reload={reload} />}
-        {tab === "reglages" && <button className="link-btn back-link page-back" onClick={() => setTab("feed")}><Icon name="back" size={16} /> Studio</button>}
+        {tab === "reglages" && <button className="link-btn back-link page-back" onClick={() => setTab("accueil")}><Icon name="back" size={16} /> Accueil</button>}
         {tab === "reglages" && <Settings places={places} email={session.user.email} />}
       </main>
 
@@ -119,12 +123,13 @@ export default function App() {
       {editing && <PostEditor post={editing} destinations={studio.destinations} blocs={studio.blocs} allPosts={studio.posts} onClose={() => { setEditing(null); studio.reload(); }} />}
       {adding && <AddLink initial={sharedLink} onClose={() => setAdding(false)} />}
 
-      <nav className="tabbar">
-        <button className={tab === "feed" ? "on" : ""} onClick={() => setTab("feed")}><Icon name="grid" /><span>Feed</span></button>
-        <button className={tab === "destinations" || PLACE_TABS.includes(tab) ? "on" : ""} onClick={() => setTab("destinations")}><Icon name="pin" /><span>Destinations</span></button>
-        <button className="add" onClick={() => setEditing({})} aria-label="Nouveau post"><Icon name="plus" size={24} /></button>
-        <button className={tab === "calendrier" ? "on" : ""} onClick={() => setTab("calendrier")}><Icon name="calendar" /><span>Calendrier</span></button>
-        <button className={tab === "idees" ? "on" : ""} onClick={() => setTab("idees")}><Icon name="bulb" /><span>Idées</span></button>
+      <nav className="tabbar" aria-label="Navigation">
+        <button className={tab === "accueil" ? "on" : ""} onClick={() => setTab("accueil")} aria-label="Accueil"><Icon name="home" /></button>
+        <button className={tab === "feed" ? "on" : ""} onClick={() => setTab("feed")} aria-label="Feed"><Icon name="grid" /></button>
+        <button className={tab === "destinations" || PLACE_TABS.includes(tab) ? "on" : ""} onClick={() => setTab("destinations")} aria-label="Destinations"><Icon name="pin" /></button>
+        <button className="add" onClick={() => setEditing({})} aria-label="Nouveau post"><Icon name="plus" size={22} /></button>
+        <button className={tab === "calendrier" ? "on" : ""} onClick={() => setTab("calendrier")} aria-label="Calendrier"><Icon name="calendar" /></button>
+        <button className={tab === "idees" ? "on" : ""} onClick={() => setTab("idees")} aria-label="Idées"><Icon name="bulb" /></button>
       </nav>
     </div>
   );

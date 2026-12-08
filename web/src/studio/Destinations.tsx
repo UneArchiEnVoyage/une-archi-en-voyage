@@ -208,17 +208,17 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           <small>{[d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : "À venir"].filter(Boolean).join(" · ")}</small>
           <button className="link-btn" onClick={onEdit}>Modifier {d.name}</button>
         </div>
-      ) : (
+      ) : (<>
       <div className="dest-hero">
         {cover ? <Photo src={cover} /> : <div className="dest-hero-empty" />}
         <button className="icon-btn hero-btn left" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
         <button className="btn small hero-btn right" onClick={onEdit}>Modifier</button>
-        <div className="dest-hero-text">
-          <small>{[DEST_KINDS.find((k) => k.id === d.kind)?.label, d.kind === "bretagne" ? d.department : d.country].filter(Boolean).join(" · ")}</small>
-          <h1>{d.name}</h1>
-        </div>
       </div>
-      )}
+      <div className="dest-title-card">
+        <p className="eb">{[d.kind === "bretagne" ? d.department : niceCountry(d.country), DEST_KINDS.find((k) => k.id === d.kind)?.label].filter(Boolean).join(" · ")}</p>
+        <h1>{d.name}</h1>
+      </div>
+      </>)}
 
       <div className={embedded ? "dest-embedded-body" : "page dest-body"}>
         {d.maps_list_url ? (
@@ -533,3 +533,5 @@ function blocTitle(name: string, destName: string) {
   else if (t.toLowerCase().startsWith(destName.toLowerCase() + " ")) t = t.slice(destName.length).trim();
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 }
+
+function niceCountry(s: string | null) { return s && s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; }
