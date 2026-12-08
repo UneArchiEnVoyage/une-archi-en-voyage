@@ -244,7 +244,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
 
         <div className="section-row"><h3>Idées</h3><span className="muted">{ideas.length}</span></div>
         {ideas.length === 0 ? <p className="hint">Ajoutez des idées depuis l'onglet Idées.</p> : (
-          <ul className="idea-rows">{ideas.map((i) => <li key={i.id}><b>{i.text}</b>{(i.rubrique || i.format) && <small>{[i.rubrique, i.format].filter(Boolean).join(" · ")}</small>}</li>)}</ul>
+          <ul className="idea-rows">{ideas.map((i) => <li key={i.id}><b>{i.text}</b>{(i.rubrique || i.format) && <small>{[i.rubrique, i.format].filter(Boolean).join(" · ")}</small>}{i.source_url && <a className="link-btn" href={i.source_url} target="_blank" rel="noreferrer">Voir l'original ↗</a>}</li>)}</ul>
         )}
 
         <div className="section-row"><h3>Collaborations</h3><span className="muted">{collabs.length}</span></div>

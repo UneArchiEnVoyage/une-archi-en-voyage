@@ -49,6 +49,7 @@ export interface Idea {
   rubrique: string | null;
   format: string | null;
   source_url: string | null;
+  photo?: string | null;
   created_at: string;
 }
 
