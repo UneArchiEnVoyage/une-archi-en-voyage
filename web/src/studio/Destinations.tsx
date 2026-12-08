@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { DEPARTMENTS, DEST_KINDS, DEST_STATUSES, SEASONS, durationOf, seasonOf, shortDate, statusLabel, tripDates, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
@@ -199,7 +199,8 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         ) : (
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
-        {d.notes && <p className="dest-notes">{d.notes}</p>}
+        <TripDates d={d} />
+        {cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
         <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>
         <div className="chips wrap bloc-tabs">
@@ -367,5 +368,43 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
         </div>
       </div>
     </div>
+  );
+}
+
+
+/** Notes sans les lignes déjà reprises dans leurs propres champs (dates, département). Les notes ne sont pas modifiées. */
+function cleanNotes(notes: string | null): string {
+  return (notes ?? "").split("\n").filter((l) => !/^\s*(dates? du voyage|d[ée]partement)\s*:/i.test(l)).join("\n").trim();
+}
+
+/** Rubrique « Dates » d'une destination, modifiable directement. */
+function TripDates({ d }: { d: Destination }) {
+  const [start, setStart] = useState(d.start_date ?? "");
+  const [end, setEnd] = useState(d.end_date ?? "");
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => { setStart(d.start_date ?? ""); setEnd(d.end_date ?? ""); }, [d.start_date, d.end_date]);
+
+  async function save(s: string, e: string) {
+    if (s && e && e < s) return setMsg("La date de fin est avant la date de début.");
+    setMsg(null);
+    const { error } = await supabase.from("destinations").update({ start_date: s || null, end_date: e || null }).eq("id", d.id);
+    if (error) setMsg(error.message);
+  }
+  const live = { ...d, start_date: start || null, end_date: end || null };
+  const du = durationOf(live), se = seasonOf(live);
+
+  return (
+    <section className="trip-dates">
+      <div className="section-row"><h3>Dates</h3>{(du || se) && <span className="muted">{[du && `${du} jours`, se].filter(Boolean).join(" · ")}</span>}</div>
+      <div className="date-pair">
+        <label className="field"><span>Début</span>
+          <input type="date" value={start} onChange={(e) => { setStart(e.target.value); if (!end || end < e.target.value) setEnd(e.target.value); }} onBlur={() => save(start, end)} />
+        </label>
+        <label className="field"><span>Fin</span>
+          <input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} onBlur={() => save(start, end)} />
+        </label>
+      </div>
+      {msg && <p className="error">{msg}</p>}
+    </section>
   );
 }

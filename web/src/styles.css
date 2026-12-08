@@ -487,3 +487,6 @@ a.feed-tile { display: block; }
 /* Fenêtres (destination…) : défilent sur téléphone, boutons toujours visibles en bas */
 .modal { max-height: 92vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .modal > .actions { position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); margin: 4px -20px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); z-index: 2; }
+.trip-dates { margin-top: 8px; }
+.trip-dates .section-row { margin-top: 18px !important; }
+.trip-dates .field { margin: 0; }
