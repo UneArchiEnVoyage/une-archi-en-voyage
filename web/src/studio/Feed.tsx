@@ -57,6 +57,7 @@ export function layoutBloc(blocPosts: Post[]): { cells: (Post | null)[]; num: Ma
 
 export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount }: Props) {
   const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
+  const [showEmpty, setShowEmpty] = useState(false);
   const [dest, setDest] = useState("tous");
   const reorder = false;
   const [picked, setPicked] = useState<string | null>(null);
@@ -72,9 +73,12 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     const loose = upcoming.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)).sort(byPos);
     const gs: Group[] = [];
     if (loose.length) gs.push({ key: "sans-bloc", bloc: null, posts: loose });
-    for (const b of [...blocs].sort(byPos)) gs.push({ key: b.id, bloc: b, posts: upcoming.filter((p) => p.bloc_id === b.id).sort(byPos) });
+    for (const b of [...blocs].sort(byPos)) {
+      const bp = upcoming.filter((p) => p.bloc_id === b.id).sort(byPos);
+      if (bp.length || showEmpty) gs.push({ key: b.id, bloc: b, posts: bp });
+    }
     return { groups: gs, published: posts.filter((p) => p.status === "publie").sort(byPos) };
-  }, [posts, blocs]);
+  }, [posts, blocs, showEmpty]);
 
   const visible = dest === "tous" ? groups : groups
     .map((g) => ({ ...g, posts: g.posts.filter((p) => p.destination_id === dest || g.bloc?.destination_id === dest) }))
@@ -147,7 +151,9 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
     await Promise.all(changed.map(([pid, u]) => supabase.from("posts").update(u).eq("id", pid)));
   }
 
-  const sortedBlocs = [...blocs].sort(byPos);
+  const usedBlocIds = new Set(posts.filter((p) => p.status !== "publie" && p.bloc_id).map((p) => p.bloc_id));
+  const emptyCount = blocs.filter((b) => !usedBlocIds.has(b.id)).length;
+  const sortedBlocs = [...blocs].filter((b) => showEmpty || usedBlocIds.has(b.id)).sort(byPos);
   async function moveBloc(id: string, dir: -1 | 1) {
     const i = sortedBlocs.findIndex((b) => b.id === id);
     const target = sortedBlocs[i + dir];
@@ -238,10 +244,11 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
         </div>
       )}
 
+      {mode === "feed" && <p className="hint feed-hint">Appui long sur une photo pour la déplacer.</p>}
       {mode === "feed" && (
         <div className="feed-bar">
           <span>{groups.reduce((n, g) => n + g.posts.length, 0)} à venir · {blocs.length} bloc{blocs.length > 1 ? "s" : ""}</span>
-          <span>Appui long sur une photo pour la déplacer</span>
+          <button className="link-btn" onClick={() => setShowEmpty((v) => !v)}>{showEmpty ? "Masquer les blocs vides" : `Blocs vides (${emptyCount})`}</button>
         </div>
       )}
 

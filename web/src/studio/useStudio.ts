@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import type { Bloc, Collab, Destination, Idea, Post } from "./model";
 
@@ -13,6 +13,7 @@ export function useStudio(userId: string | undefined) {
   const [missingTables, setMissingTables] = useState(false);
   const [missingBlocs, setMissingBlocs] = useState(false);
 
+  const creatingBlocs = useRef(false);
   const reload = useCallback(async () => {
     if (!userId) return;
     const [d, p, i, c, b] = await Promise.all([
@@ -35,6 +36,21 @@ export function useStudio(userId: string | undefined) {
     }
     setMissingBlocs(Boolean(b.error));
     setReady(true);
+
+    // Une destination = au moins un bloc : on crée « <Destination> bloc 01 » là où il manque.
+    if (d.data && b.data && !creatingBlocs.current) {
+      // (on laisse 20 s aux destinations toutes neuves : l'écran ou ChatGPT créent leur bloc eux-mêmes)
+      const missing = (d.data as Destination[]).filter((x) =>
+        !(b.data as Bloc[]).some((y) => y.destination_id === x.id) && Date.now() - new Date(x.created_at).getTime() > 20_000);
+      if (missing.length) {
+        creatingBlocs.current = true;
+        // Positions basses : ces blocs vides se rangent en bas, sans bouleverser l'ordre du feed.
+        const low = Math.min(0, ...(b.data as Bloc[]).map((y) => y.position)) - 1000;
+        const rows = missing.map((x, k) => ({ name: `${x.name} bloc 01`, destination_id: x.id, position: low - k }));
+        await supabase.from("blocs").insert(rows);
+        creatingBlocs.current = false;
+      }
+    }
   }, [userId]);
 
   useEffect(() => {
