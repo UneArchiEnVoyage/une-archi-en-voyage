@@ -77,13 +77,13 @@ export function Ideas({ ideas, destinations, onMakePost }: {
 
       <div className="idea-kinds">
         <button className={kind === "inspi" ? "on" : ""} onClick={() => setKind("inspi")}>
-          <span className="eb">Instagram · TikTok</span>
+          <span className="eb">Instagram ·<br />TikTok</span>
           <b>Inspirations</b>
           <small>{ideas.filter(isInspi).length} enregistrée{ideas.filter(isInspi).length > 1 ? "s" : ""}</small>
         </button>
         <button className={kind === "perso" ? "on" : ""} onClick={() => setKind("perso")}>
-          <span className="eb">Mon carnet</span>
-          <b>Mes<br /><em>réflexions</em></b>
+          <span className="eb">Mon carnet<br />de réflexions</span>
+          <b>Mes idées</b>
           <small>{ideas.filter((i) => !isInspi(i)).length} idée{ideas.filter((i) => !isInspi(i)).length > 1 ? "s" : ""}</small>
         </button>
       </div>
