@@ -88,7 +88,7 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
         </div>
         <div className="page dest-body">
           <div className="section-row"><h3>Blocs</h3><span className="muted">{inside.length}</span></div>
-          <DepBlocs inside={inside} posts={posts} blocs={blocs} onOpenPost={onOpenPost} onOpenDest={setOpenId}
+          <DepBlocs inside={inside} posts={posts} blocs={blocs} ideas={ideas} collabs={collabs} onOpenPost={onOpenPost} onEdit={(x) => setEditing(x)}
             onAdd={() => setEditing({ kind: "bretagne", status: "a_venir", department: openDep as Destination["department"], country: "France" })} />
         </div>
         {editing && <DestinationEditor value={editing} onClose={() => setEditing(null)} />}
@@ -165,9 +165,9 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
   );
 }
 
-function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, onOpenPost, backLabel }: {
+function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, onOpenPost, backLabel, embedded }: {
   d: Destination; posts: Post[]; ideas: Idea[]; collabs: Collab[]; blocs: Bloc[];
-  onBack: () => void; onEdit: () => void; onOpenPost: (p: Partial<Post>) => void; backLabel?: string;
+  onBack: () => void; onEdit: () => void; onOpenPost: (p: Partial<Post>) => void; backLabel?: string; embedded?: boolean;
 }) {
   void backLabel;
   const [partner, setPartner] = useState("");
@@ -208,8 +208,15 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
     setPartner("");
   }
 
+  const showChips = !embedded || ordered.length > 1 || loose.length > 0;
   return (
-    <div className="dest-detail">
+    <div className={embedded ? "dest-embedded" : "dest-detail"}>
+      {embedded ? (
+        <div className="embedded-head">
+          <small>{[d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : "À venir", d.start_date && tripDates(d)].filter(Boolean).join(" · ")}</small>
+          <button className="link-btn" onClick={onEdit}>Modifier {d.name}</button>
+        </div>
+      ) : (
       <div className="dest-hero">
         {cover ? <Photo src={cover} /> : <div className="dest-hero-empty" />}
         <button className="icon-btn hero-btn left" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
@@ -220,8 +227,9 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           {d.start_date && <small className="hero-dates">{[tripDates(d), durationOf(d) && `${durationOf(d)} jours`, seasonOf(d)].filter(Boolean).join(" · ")}</small>}
         </div>
       </div>
+      )}
 
-      <div className="page dest-body">
+      <div className={embedded ? "dest-embedded-body" : "page dest-body"}>
         {d.maps_list_url ? (
           <a className="btn primary wide" href={d.maps_list_url} target="_blank" rel="noreferrer"><Icon name="map" size={18} /> Ma liste Google Maps</a>
         ) : (
@@ -230,6 +238,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         <TripDates d={d} />
         {cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
+        {showChips && <>
         <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>
         <div className="chips wrap bloc-tabs">
           {ordered.map((b) => (
@@ -240,6 +249,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           {loose.length > 0 && <button className={`chip ${current === "ranger" ? "on" : ""}`} onClick={() => setSel("ranger")}>À ranger <small>{loose.length}</small></button>}
           <button className="chip add-chip" onClick={newBloc} aria-label="Nouveau bloc"><Icon name="plus" size={14} /></button>
         </div>
+        </>}
 
         {currentBloc && (
           <BlocFiche bloc={currentBloc} posts={posts.filter((p) => p.bloc_id === currentBloc.id)} destId={d.id}
@@ -261,6 +271,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           </>
         )}
         {!current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Créer le premier bloc</button>}
+        {!showChips && current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Ajouter un bloc à {d.name}</button>}
 
         <MoodBoard destId={d.id} />
 
@@ -521,45 +532,29 @@ function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
 }
 
 
-/** Page d'un département : ses destinations en onglets (comme les blocs d'une destination), avec la fiche du bloc en dessous. */
-function DepBlocs({ inside, posts, blocs, onOpenPost, onOpenDest, onAdd }: {
-  inside: Destination[]; posts: Post[]; blocs: Bloc[]; onOpenPost: (p: Partial<Post>) => void; onOpenDest: (id: string) => void; onAdd: () => void;
+/** Page d'un département : ses destinations en onglets ; la fiche complète de celle choisie apparaît en dessous (comme les blocs de Budapest). */
+function DepBlocs({ inside, posts, blocs, ideas, collabs, onOpenPost, onEdit, onAdd }: {
+  inside: Destination[]; posts: Post[]; blocs: Bloc[]; ideas: Idea[]; collabs: Collab[];
+  onOpenPost: (p: Partial<Post>) => void; onEdit: (d: Destination) => void; onAdd: () => void;
 }) {
   const [sel, setSel] = useState<string | null>(null);
-  const [selBloc, setSelBloc] = useState<string | null>(null);
   const d = inside.find((x) => x.id === sel) ?? inside[0] ?? null;
-  const own = d ? blocs.filter((b) => b.destination_id === d.id).sort((a, b) => a.created_at.localeCompare(b.created_at)) : [];
-  const bloc = own.find((b) => b.id === selBloc) ?? own[0] ?? null;
-  async function rename(b: Bloc) {
-    const name = prompt("Renommer le bloc", b.name);
-    if (name?.trim()) await supabase.from("blocs").update({ name: name.trim() }).eq("id", b.id);
-  }
-  async function remove(b: Bloc) {
-    const n = posts.filter((p) => p.bloc_id === b.id).length;
-    if (!confirm(`Supprimer « ${b.name} » ? ${n ? `Ses ${n} posts ne sont pas supprimés : ils passent dans « À ranger ».` : ""}`)) return;
-    await supabase.from("blocs").delete().eq("id", b.id);
-    setSelBloc(null);
-  }
   return (
     <>
       <div className="chips wrap bloc-tabs">
         {inside.map((x) => (
-          <button key={x.id} className={`chip ${d?.id === x.id ? "on" : ""}`} onClick={() => { setSel(x.id); setSelBloc(null); }}>
+          <button key={x.id} className={`chip ${d?.id === x.id ? "on" : ""}`} onClick={() => setSel(x.id)}>
             {x.name} <small>{posts.filter((p) => p.destination_id === x.id && p.status !== "publie").length}/9</small>{x.status === "termine" && <small>✓</small>}
           </button>
         ))}
         <button className="chip add-chip" aria-label="Ajouter une destination" onClick={onAdd}><Icon name="plus" size={14} /></button>
       </div>
-      {d && own.length > 1 && (
-        <div className="chips wrap">
-          {own.map((b) => <button key={b.id} className={`chip small ${bloc?.id === b.id ? "on" : ""}`} onClick={() => setSelBloc(b.id)}>{b.name}</button>)}
-        </div>
+      {d && (
+        <DestinationDetail key={d.id} embedded d={d} posts={posts.filter((p) => p.destination_id === d.id)}
+          ideas={ideas.filter((i) => i.destination_id === d.id)} collabs={collabs.filter((c) => c.destination_id === d.id)}
+          blocs={blocs.filter((b) => b.destination_id === d.id)}
+          onBack={() => undefined} onEdit={() => onEdit(d)} onOpenPost={onOpenPost} />
       )}
-      {d && bloc && (
-        <BlocFiche bloc={bloc} posts={posts.filter((p) => p.bloc_id === bloc.id)} destId={d.id}
-          onOpenPost={onOpenPost} onRename={() => rename(bloc)} onDelete={() => remove(bloc)} />
-      )}
-      {d && <button className="btn ghost wide" onClick={() => onOpenDest(d.id)}>Ouvrir la fiche {d.name} →</button>}
     </>
   );
 }

@@ -553,3 +553,7 @@ a.feed-tile { display: block; }
 .fiche-grid .nine-cell .feed-date { left: 5px; bottom: 5px; font-size: 9.5px; padding: 2px 6px; }
 .hero-btn.right input { display: none; }
 label.hero-btn { cursor: pointer; }
+.dest-embedded-body { display: grid; gap: 14px; }
+.dest-embedded { display: grid; gap: 14px; }
+.embedded-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.embedded-head small { color: var(--muted); font-size: 12px; }
