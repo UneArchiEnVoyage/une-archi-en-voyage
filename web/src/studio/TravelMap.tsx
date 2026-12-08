@@ -43,7 +43,7 @@ export function countryCode(name: string | null): string | null {
 }
 
 /* ───── Zone exacte de chaque destination (contour de la ville, île ou région), via OpenStreetMap ───── */
-const ZONES_KEY = "archi-zones-v6"; // v5 : lieu précis seulement (département, île ou région nommée)
+const ZONES_KEY = "archi-zones-v7"; // v5 : lieu précis seulement (département, île ou région nommée)
 type Zone = { region: GeoJSON.Geometry | null; lieu: GeoJSON.Geometry | null };
 type ZoneCache = Record<string, Zone | null>;
 const readZones = (): ZoneCache => { try { return JSON.parse(localStorage.getItem(ZONES_KEY) ?? "{}"); } catch { return {}; } };
@@ -86,12 +86,37 @@ async function fetchZone(d: Destination): Promise<Zone | null> {
     if (!hit) continue;
     const big = ["island", "archipelago", "state", "region", "county", "province", "state_district"].includes(hit.addresstype) || (hit.place_rank ?? 30) <= 12;
     if (!(big && add(lieux, hit))) {
-      if (!add(lieux, await reverse(hit.lat, hit.lon, 8)) && !add(lieux, hit)) lieux.push(circle([Number(hit.lon), Number(hit.lat)], 15));
+      // Département (ou équivalent). S'il est minuscule (Paris, Prague, Copenhague…), on prend la zone au-dessus.
+      let zone = await reverse(hit.lat, hit.lon, 8);
+      if (!zone?.geojson || zone.geojson.type === "Point" || areaKm2(zone.geojson) < 1500) {
+        for (const z of [6, 5]) {
+          const up = await reverse(hit.lat, hit.lon, z);
+          const a = up?.geojson && up.geojson.type !== "Point" ? areaKm2(up.geojson) : 0;
+          if (a >= 1500 && a <= 150000) { zone = up; break; }
+        }
+      }
+      if (!add(lieux, zone) && !add(lieux, hit)) lieux.push(circle([Number(hit.lon), Number(hit.lat)], 15));
     }
   }
   if (!lieux.length) return null;
   const merge = (l: GeoJSON.Geometry[]): GeoJSON.Geometry | null => (l.length === 0 ? null : l.length === 1 ? l[0] : { type: "GeometryCollection", geometries: l });
   return { lieu: merge(lieux), region: null };
+}
+
+/** Surface approximative (km²) d'une forme. */
+function areaKm2(g: GeoJSON.Geometry): number {
+  const ring = (r: number[][]) => {
+    let a = 0;
+    for (let i = 0; i < r.length - 1; i++) {
+      const [x1, y1] = r[i], [x2, y2] = r[i + 1];
+      a += (x1 * Math.cos((y1 * Math.PI) / 180)) * y2 - (x2 * Math.cos((y2 * Math.PI) / 180)) * y1;
+    }
+    return Math.abs(a / 2) * 111.32 * 110.57;
+  };
+  if (g.type === "Polygon") return ring(g.coordinates[0]);
+  if (g.type === "MultiPolygon") return g.coordinates.reduce((s, p) => s + ring(p[0]), 0);
+  if (g.type === "GeometryCollection") return g.geometries.reduce((s, x) => s + areaKm2(x), 0);
+  return 0;
 }
 
 /** Petit disque (rayon en km) pour un lieu sans contour connu. */
