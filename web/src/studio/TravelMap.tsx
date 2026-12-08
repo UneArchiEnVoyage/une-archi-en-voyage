@@ -43,28 +43,42 @@ export function countryCode(name: string | null): string | null {
 }
 
 /* ───── Zone exacte de chaque destination (contour de la ville, île ou région), via OpenStreetMap ───── */
-const ZONES_KEY = "archi-zones-v1";
+const ZONES_KEY = "archi-zones-v2"; // v2 : région administrative du lieu
 type ZoneCache = Record<string, GeoJSON.Geometry | null>;
 const readZones = (): ZoneCache => { try { return JSON.parse(localStorage.getItem(ZONES_KEY) ?? "{}"); } catch { return {}; } };
 const writeZones = (z: ZoneCache) => { try { localStorage.setItem(ZONES_KEY, JSON.stringify(z)); } catch { /* plein */ } };
 const zoneKey = (d: Destination) => `${d.name}|${d.country ?? ""}`;
 
-/** Cherche le contour d'un lieu (« Milan - Côme » → Milan + Côme). */
+/** Contour de la RÉGION de chaque lieu (« Paris » → Île-de-France, « Séville » → Andalousie ; « Milan - Côme » → Lombardie). */
 async function fetchZone(d: Destination): Promise<GeoJSON.Geometry | null> {
   const parts = d.name.split(/\s+[-–&]\s+|\s+et\s+/).map((x) => x.trim()).filter(Boolean);
   const geoms: GeoJSON.Geometry[] = [];
+  const seen = new Set<string>();
+  const wait = () => new Promise((res) => setTimeout(res, 1100));
   for (const part of parts) {
     const u = new URL("https://nominatim.openstreetmap.org/search");
     u.searchParams.set("q", d.country ? `${part}, ${d.country}` : part);
     u.searchParams.set("format", "jsonv2");
     u.searchParams.set("limit", "1");
-    u.searchParams.set("polygon_geojson", "1");
-    u.searchParams.set("polygon_threshold", "0.01");
     u.searchParams.set("accept-language", "fr");
-    const r = await fetch(u).then((x) => (x.ok ? x.json() : [])).catch(() => []);
-    const g = r[0]?.geojson as GeoJSON.Geometry | undefined;
-    if (g) geoms.push(g.type === "Point" ? circle((g as GeoJSON.Point).coordinates as [number, number], 6) : g);
-    if (parts.length > 1) await new Promise((res) => setTimeout(res, 1100));
+    const hit = (await fetch(u).then((x) => (x.ok ? x.json() : [])).catch(() => []))[0];
+    if (!hit) continue;
+    await wait();
+    // Région administrative qui contient ce lieu
+    const r = new URL("https://nominatim.openstreetmap.org/reverse");
+    r.searchParams.set("lat", hit.lat);
+    r.searchParams.set("lon", hit.lon);
+    r.searchParams.set("zoom", "5");
+    r.searchParams.set("format", "jsonv2");
+    r.searchParams.set("polygon_geojson", "1");
+    r.searchParams.set("polygon_threshold", "0.01");
+    r.searchParams.set("accept-language", "fr");
+    const reg = await fetch(r).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const g = reg?.geojson as GeoJSON.Geometry | undefined;
+    const id = String(reg?.osm_id ?? "");
+    if (g && g.type !== "Point" && !seen.has(id)) { seen.add(id); geoms.push(g); }
+    else if (!g) geoms.push(circle([Number(hit.lon), Number(hit.lat)], 15));
+    await wait();
   }
   if (!geoms.length) return null;
   return geoms.length === 1 ? geoms[0] : { type: "GeometryCollection", geometries: geoms };
@@ -237,14 +251,14 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
           <button className="round-btn" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
           <div>
             <b>Ma carte de voyages</b>
-            <small>{done} pays visité{done > 1 ? "s" : ""} · {next} à venir{locating ? ` · localisation des lieux ${locating.done}/${locating.total}` : ""}</small>
+            <small>{done} pays visité{done > 1 ? "s" : ""} · {next} à venir{locating ? ` · repérage des régions ${locating.done}/${locating.total}` : ""}</small>
           </div>
         </div>
       </div>
       <div className="travel-legend">
         <span><i style={{ background: COLORS.paysFait }} />Fait</span>
         <span><i style={{ background: COLORS.paysAVenir }} />À venir</span>
-        <span><i style={{ background: `linear-gradient(135deg, ${COLORS.lieuFait} 50%, ${COLORS.lieuAVenir} 50%)` }} />Lieu exact</span>
+        <span><i style={{ background: `linear-gradient(135deg, ${COLORS.lieuFait} 50%, ${COLORS.lieuAVenir} 50%)` }} />Région visitée</span>
       </div>
       {picked && (
         <div className="travel-card">
