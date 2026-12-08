@@ -8,6 +8,8 @@ import { DEPARTMENTS, DEST_KINDS, FORMATS, RUBRIQUES, type Destination, type Ide
 export function Ideas({ ideas, destinations, onMakePost }: {
   ideas: Idea[]; destinations: Destination[]; onMakePost: (p: Partial<Post>) => void;
 }) {
+  const [kind, setKind] = useState<"inspi" | "perso">("inspi");
+  const isInspi = (i: Idea) => !!(i.source_url || i.photo);
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
   const [notes, setNotes] = useState("");
@@ -40,9 +42,9 @@ export function Ideas({ ideas, destinations, onMakePost }: {
 
   async function add() {
     const url = link.trim();
-    if (!text.trim() && !url) return;
+    if (kind === "inspi" ? !url && !photo : !text.trim()) return;
     await supabase.from("ideas").insert({
-      text: text.trim() || (url ? `Inspiration ${platformOf(url)}` : ""), destination_id: dest || null,
+      text: text.trim() || (url ? `Inspiration ${platformOf(url)}` : "Inspiration"), destination_id: dest || null,
       rubrique: rubrique || null, format: format || null, source_url: url || null, detail: notes.trim() || null,
       ...(photo ? { photo } : {}),
     });
@@ -61,6 +63,7 @@ export function Ideas({ ideas, destinations, onMakePost }: {
       if (filter === "general" && i.destination_id) return false;
       if (filter !== "tous" && filter !== "general" && i.destination_id !== filter) return false;
       if (rub !== "toutes" && i.rubrique !== rub) return false;
+      if (isInspi(i) !== (kind === "inspi")) return false;
       return true;
     })
     .sort((a, b) =>
@@ -72,8 +75,21 @@ export function Ideas({ ideas, destinations, onMakePost }: {
     <div className="studio-page">
       <header className="studio-head"><div><p className="eyebrow">En vrac</p><h1>Idées</h1></div></header>
 
+      <div className="idea-kinds">
+        <button className={kind === "inspi" ? "on" : ""} onClick={() => setKind("inspi")}>
+          <span className="eb">Instagram · TikTok</span>
+          <b>Inspirations</b>
+          <small>{ideas.filter(isInspi).length} enregistrée{ideas.filter(isInspi).length > 1 ? "s" : ""}</small>
+        </button>
+        <button className={kind === "perso" ? "on" : ""} onClick={() => setKind("perso")}>
+          <span className="eb">Sorties de ma tête</span>
+          <b>Mes idées</b>
+          <small>{ideas.filter((i) => !isInspi(i)).length} idée{ideas.filter((i) => !isInspi(i)).length > 1 ? "s" : ""}</small>
+        </button>
+      </div>
+
       <div className="idea-form">
-        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Une idée de post, un angle, une adresse à montrer…" />
+        {kind === "inspi" ? <>
         <div className="idea-link">
           <input value={link} onChange={(e) => setLink(e.target.value)} onBlur={() => fetchInfos(link.trim())}
             onPaste={(e) => { const v = e.clipboardData.getData("text"); setTimeout(() => fetchInfos(v.trim()), 0); }}
@@ -84,7 +100,11 @@ export function Ideas({ ideas, destinations, onMakePost }: {
           </label>
         </div>
         {fetchMsg && <small className="hint">{fetchMsg}</small>}
-        {(link || notes) && <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (ce qui vous plaît, l'idée à reprendre…)" />}
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Titre (facultatif)" />
+        <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (ce qui vous plaît, l'idée à reprendre…)" />
+        </> : (
+          <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Une idée de post, un angle, une adresse à montrer…" />
+        )}
         <div className="idea-selects">
           <select value={dest} onChange={(e) => setDest(e.target.value)} aria-label="Destination">
             <option value="">Inspiration générale</option>
@@ -99,7 +119,7 @@ export function Ideas({ ideas, destinations, onMakePost }: {
             {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </select>
         </div>
-        <button className="btn primary" onClick={add} disabled={!text.trim() && !link.trim()}><Icon name="plus" size={18} /> Noter l'idée</button>
+        <button className="btn primary" onClick={add} disabled={kind === "inspi" ? !link.trim() && !photo : !text.trim()}><Icon name="plus" size={18} /> {kind === "inspi" ? "Enregistrer l'inspiration" : "Noter l'idée"}</button>
       </div>
 
       <div className="chips studio-chips">
@@ -131,7 +151,7 @@ export function Ideas({ ideas, destinations, onMakePost }: {
         </select>
       </div>
 
-      {shown.length === 0 ? <p className="empty">{ideas.length ? "Aucune idée ne correspond à ces filtres." : "Aucune idée pour l'instant."}</p> : (
+      {shown.length === 0 ? <p className="empty">{kind === "inspi" ? "Aucune inspiration ici. Collez un lien Instagram ou TikTok ci-dessus." : "Aucune idée ici. Notez la première ci-dessus."}</p> : (
         <ul className="idea-cards">
           {shown.map((i) => (
             <li key={i.id} className={i.photo ? "with-photo" : ""}>

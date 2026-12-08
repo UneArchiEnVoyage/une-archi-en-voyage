@@ -629,3 +629,9 @@ label.hero-btn { cursor: pointer; }
 .fiche-grid .nine-cell { border-radius: 0; }
 .fiche-grid .nine-cell { aspect-ratio: 4 / 5; min-height: 0; width: 100%; }
 .fiche-grid .nine-cell.empty { display: grid; place-items: center; align-content: center; gap: 2px; border: 1px dashed #C7B7A3; background: transparent; color: #9D7960; }
+.idea-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 16px; }
+.idea-kinds button { border: 1px solid #D9C3BB; background: transparent; color: var(--ink); text-align: left; padding: 16px 14px; display: grid; gap: 4px; cursor: pointer; font: inherit; }
+.idea-kinds button b { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1; }
+.idea-kinds button small { font-size: 12px; color: #7E5E4B; }
+.idea-kinds button.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.idea-kinds button.on .eb, .idea-kinds button.on small { color: #E2C9C3; }
