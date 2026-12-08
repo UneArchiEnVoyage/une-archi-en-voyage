@@ -511,5 +511,5 @@ a.feed-tile { display: block; }
 .travel-card li:last-child button { border-bottom: 0; }
 .travel-card li button small { color: var(--accent); }
 .travel-card .hint { margin: 4px 0 0; }
-.travel-legend { display: grid !important; grid-template-columns: auto repeat(2, auto); gap: 5px 12px !important; align-items: center; }
+.travel-legend { display: flex !important; gap: 6px 14px !important; align-items: center; }
 .travel-legend .lg-title { font-weight: 600; color: var(--ink); }

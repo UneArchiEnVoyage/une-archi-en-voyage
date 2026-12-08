@@ -12,10 +12,10 @@ countries.registerLocale(fr);
 
 /** Couleurs de la carte de voyages */
 const COLORS = {
-  paysFait: "#6D2932",
-  paysAVenir: "#DDB0AC",
-  lieuFait: "#2E0A0F",
-  lieuAVenir: "#A05A61",
+  paysFait: "#6D2932",   // bordeaux
+  paysAVenir: "#CC9894", // vieux rose
+  lieuFait: "#2E0A0F",   // bordeaux très foncé
+  lieuAVenir: "rgba(0,0,0,0)", // les lieux à venir ne sont pas dessinés
 };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’']/g, " ").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
@@ -211,10 +211,8 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       ["in", ["get", "code"], ["literal", avenir]], COLORS.paysAVenir,
       "rgba(0,0,0,0)"]);
     const dFait = [...byDep].filter(([, l]) => statusOf(l) === "fait").map(([c]) => c);
-    const dAvenir = [...byDep].filter(([, l]) => statusOf(l) === "a_venir").map(([c]) => c);
     m.setPaintProperty("bzh-fill", "fill-color", ["case",
       ["in", ["get", "code"], ["literal", dFait]], COLORS.lieuFait,
-      ["in", ["get", "code"], ["literal", dAvenir]], COLORS.lieuAVenir,
       "rgba(0,0,0,0)"]);
   }, [ready, byCountry, byDep]);
 
@@ -251,7 +249,7 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
     for (const [k, list] of groups) {
       const z = zones[k]!;
       const props = { status: statusOf(list), ids: list.map((x) => x.id).join(",") };
-      if (z.lieu) features.push({ type: "Feature", geometry: z.lieu, properties: props });
+      if (z.lieu && props.status === "fait") features.push({ type: "Feature", geometry: z.lieu, properties: props });
     }
     (m.getSource("zones") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
   }, [ready, zones, destinations, byDep]);
@@ -269,12 +267,9 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
         </div>
       </div>
       <div className="travel-legend">
-        <span className="lg-title">Fait</span>
-        <span><i style={{ background: COLORS.paysFait }} />Pays</span>
-        <span><i style={{ background: COLORS.lieuFait }} />Lieu</span>
-        <span className="lg-title">À venir</span>
-        <span><i style={{ background: COLORS.paysAVenir }} />Pays</span>
-        <span><i style={{ background: COLORS.lieuAVenir }} />Lieu</span>
+        <span><i style={{ background: COLORS.paysFait }} />Pays fait</span>
+        <span><i style={{ background: COLORS.lieuFait }} />Lieu fait</span>
+        <span><i style={{ background: COLORS.paysAVenir }} />Pays à venir</span>
       </div>
       {picked && (
         <div className="travel-card">
