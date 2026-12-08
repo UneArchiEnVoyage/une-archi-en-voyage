@@ -13,7 +13,7 @@ countries.registerLocale(fr);
 /** Couleurs de la carte de voyages */
 const COLORS = {
   paysFait: "#6D2932",   // bordeaux
-  paysAVenir: "#CC9894", // vieux rose
+  paysAVenir: "#E3C6CA", // bordeaux très pâle
   lieuFait: "#2E0A0F",   // bordeaux très foncé
   lieuAVenir: "rgba(0,0,0,0)", // les lieux à venir ne sont pas dessinés
 };
