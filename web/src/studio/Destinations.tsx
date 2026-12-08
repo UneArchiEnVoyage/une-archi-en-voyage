@@ -15,10 +15,13 @@ interface Props {
   blocs: Bloc[];
   onOpenPost: (p: Partial<Post>) => void;
   onOpenMap: () => void;
+  openRequest?: string | null;
+  onOpenHandled?: () => void;
 }
 
-export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpenPost, onOpenMap }: Props) {
+export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpenPost, onOpenMap, openRequest, onOpenHandled }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
+  useEffect(() => { if (openRequest) { setOpenId(openRequest); onOpenHandled?.(); } }, [openRequest]);
   const [editing, setEditing] = useState<Partial<Destination> | null>(null);
   const open = destinations.find((d) => d.id === openId);
   const [cat, setCat] = useState<string>("tous");

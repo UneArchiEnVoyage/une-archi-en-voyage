@@ -507,3 +507,7 @@ a.feed-tile { display: block; }
 .travel-card li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
 .travel-card li small { color: var(--muted); }
 .travel-unknown { position: absolute; top: calc(90px + env(safe-area-inset-top)); left: 16px; font-size: 11px; color: var(--muted); background: rgba(255,251,248,.9); padding: 4px 8px; border-radius: 8px; }
+.travel-card li button { width: 100%; display: flex; justify-content: space-between; gap: 10px; border: 0; background: none; padding: 6px 0; font-size: 14px; color: var(--ink); cursor: pointer; text-align: left; border-bottom: 1px solid var(--line); }
+.travel-card li:last-child button { border-bottom: 0; }
+.travel-card li button small { color: var(--accent); }
+.travel-card .hint { margin: 4px 0 0; }

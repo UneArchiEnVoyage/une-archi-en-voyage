@@ -85,7 +85,7 @@ type St = "fait" | "a_venir";
 const statusOf = (list: Destination[]): St | null =>
   list.some((d) => d.status === "termine") ? "fait" : list.length ? "a_venir" : null;
 
-export function TravelMap({ destinations, onBack }: { destinations: Destination[]; onBack: () => void }) {
+export function TravelMap({ destinations, onBack, onOpen }: { destinations: Destination[]; onBack: () => void; onOpen: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
@@ -128,6 +128,14 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
       ]);
       const world = feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection;
       world.features.forEach((f) => { (f.properties ??= {}).code = String(f.id).padStart(3, "0"); });
+      // La France des frontières inclut l'outre-mer (Guyane, Antilles, Réunion, Mayotte) : on ne garde que la métropole et la Corse.
+      const france = world.features.find((f) => f.properties?.code === "250");
+      if (france?.geometry.type === "MultiPolygon") {
+        france.geometry.coordinates = france.geometry.coordinates.filter((poly) => {
+          const [lng, lat] = poly[0][0];
+          return lng > -6 && lng < 11 && lat > 41 && lat < 52;
+        });
+      }
       const firstSymbol = m.getStyle().layers?.find((l) => l.type === "symbol")?.id;
       m.addSource("pays", { type: "geojson", data: world });
       m.addSource("bzh", { type: "geojson", data: bzh });
@@ -153,7 +161,8 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
         const c = m.queryRenderedFeatures(e.point, { layers: ["pays-fill"] })[0];
         const code = c ? (c.properties as { code: string }).code : null;
         const list = code ? byCountryRef.current.get(code) ?? [] : [];
-        setPicked(code && list.length ? { title: countries.getName(countries.numericToAlpha2(code) ?? "", "fr") ?? "", list } : null);
+        const title = code ? countries.getName(countries.numericToAlpha2(code) ?? "", "fr") ?? "" : "";
+        setPicked(title ? { title, list } : null);
       });
       setReady(true);
     });
@@ -241,11 +250,18 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
         <div className="travel-card">
           <button className="icon-btn" onClick={() => setPicked(null)} aria-label="Fermer"><Icon name="close" /></button>
           <b>{picked.title}</b>
-          <ul>
-            {[...picked.list].sort((a, b) => (b.start_date ?? "").localeCompare(a.start_date ?? "")).map((d) => (
-              <li key={d.id}><span>{d.name}</span><small>{d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : "À venir"}</small></li>
-            ))}
-          </ul>
+          {picked.list.length === 0 ? <p className="hint">Aucune destination ici.</p> : (
+            <ul>
+              {[...picked.list].sort((a, b) => (b.start_date ?? "").localeCompare(a.start_date ?? "")).map((d) => (
+                <li key={d.id}>
+                  <button onClick={() => onOpen(d.id)}>
+                    <span>{d.name}</span>
+                    <small>{d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : "À venir"} ›</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       {unknown.length > 0 && <p className="travel-unknown">Pays non reconnu : {[...new Set(unknown)].join(", ")}</p>}

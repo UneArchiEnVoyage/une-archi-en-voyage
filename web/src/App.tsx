@@ -52,6 +52,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).has("partage") ? "carte" : "feed"));
   const [editing, setEditing] = useState<Partial<Post> | null>(null);
+  const [openDest, setOpenDest] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [sheetOpen, setSheetOpen] = useState(true);
@@ -101,11 +102,12 @@ export default function App() {
         {tab === "feed" && <Feed posts={studio.posts} blocs={studio.blocs} destinations={studio.destinations} setPosts={studio.setPosts}
           setBlocs={studio.setBlocs} onOpen={setEditing} onAccount={() => setTab("reglages")} />}
         {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
-          collabs={studio.collabs} blocs={studio.blocs} onOpenPost={setEditing} onOpenMap={() => setTab("carte")} />}
+          collabs={studio.collabs} blocs={studio.blocs} onOpenPost={setEditing}
+          openRequest={openDest} onOpenHandled={() => setOpenDest(null)} onOpenMap={() => setTab("carte")} />}
         {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing}
           onNew={(d) => { const at = new Date(d); at.setHours(18, 0, 0, 0); setEditing({ scheduled_at: at.toISOString() }); }} />}
         {tab === "idees" && <Ideas ideas={studio.ideas} destinations={studio.destinations} onMakePost={setEditing} />}
-        {tab === "carte" && <TravelMap destinations={studio.destinations} onBack={() => setTab("destinations")} />}
+        {tab === "carte" && <TravelMap destinations={studio.destinations} onBack={() => setTab("destinations")} onOpen={(id) => { setOpenDest(id); setTab("destinations"); }} />}
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
         {tab === "valider" && <button className="link-btn back-link page-back" onClick={() => setTab("carte")}><Icon name="back" size={16} /> Carte</button>}
         {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} reload={reload} />}
