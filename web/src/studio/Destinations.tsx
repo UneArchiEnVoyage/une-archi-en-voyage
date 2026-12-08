@@ -88,21 +88,8 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
         </div>
         <div className="page dest-body">
           <div className="section-row"><h3>Blocs</h3><span className="muted">{inside.length}</span></div>
-          <div className="chips wrap bloc-tabs">
-            {inside.map((d) => {
-              const n = posts.filter((p) => p.destination_id === d.id && p.status !== "publie").length;
-              return (
-                <button key={d.id} className={`chip ${d.status === "termine" ? "done" : ""}`} onClick={() => setOpenId(d.id)}>
-                  {d.name}{n ? <small>{n}/9</small> : null}{d.status === "termine" && <small>✓</small>}
-                </button>
-              );
-            })}
-            <button className="chip add-chip" aria-label="Ajouter une destination"
-              onClick={() => setEditing({ kind: "bretagne", status: "a_venir", department: openDep as Destination["department"], country: "France" })}>
-              <Icon name="plus" size={14} />
-            </button>
-          </div>
-          <p className="hint">Touchez un bloc pour ouvrir sa fiche. ✓ = fait.</p>
+          <DepBlocs inside={inside} posts={posts} blocs={blocs} onOpenPost={onOpenPost} onOpenDest={setOpenId}
+            onAdd={() => setEditing({ kind: "bretagne", status: "a_venir", department: openDep as Destination["department"], country: "France" })} />
         </div>
         {editing && <DestinationEditor value={editing} onClose={() => setEditing(null)} />}
       </div>
@@ -530,5 +517,49 @@ function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
         <button className="link-btn" onClick={onDelete}>Supprimer le bloc</button>
       </div>
     </section>
+  );
+}
+
+
+/** Page d'un département : ses destinations en onglets (comme les blocs d'une destination), avec la fiche du bloc en dessous. */
+function DepBlocs({ inside, posts, blocs, onOpenPost, onOpenDest, onAdd }: {
+  inside: Destination[]; posts: Post[]; blocs: Bloc[]; onOpenPost: (p: Partial<Post>) => void; onOpenDest: (id: string) => void; onAdd: () => void;
+}) {
+  const [sel, setSel] = useState<string | null>(null);
+  const [selBloc, setSelBloc] = useState<string | null>(null);
+  const d = inside.find((x) => x.id === sel) ?? inside[0] ?? null;
+  const own = d ? blocs.filter((b) => b.destination_id === d.id).sort((a, b) => a.created_at.localeCompare(b.created_at)) : [];
+  const bloc = own.find((b) => b.id === selBloc) ?? own[0] ?? null;
+  async function rename(b: Bloc) {
+    const name = prompt("Renommer le bloc", b.name);
+    if (name?.trim()) await supabase.from("blocs").update({ name: name.trim() }).eq("id", b.id);
+  }
+  async function remove(b: Bloc) {
+    const n = posts.filter((p) => p.bloc_id === b.id).length;
+    if (!confirm(`Supprimer « ${b.name} » ? ${n ? `Ses ${n} posts ne sont pas supprimés : ils passent dans « À ranger ».` : ""}`)) return;
+    await supabase.from("blocs").delete().eq("id", b.id);
+    setSelBloc(null);
+  }
+  return (
+    <>
+      <div className="chips wrap bloc-tabs">
+        {inside.map((x) => (
+          <button key={x.id} className={`chip ${d?.id === x.id ? "on" : ""}`} onClick={() => { setSel(x.id); setSelBloc(null); }}>
+            {x.name} <small>{posts.filter((p) => p.destination_id === x.id && p.status !== "publie").length}/9</small>{x.status === "termine" && <small>✓</small>}
+          </button>
+        ))}
+        <button className="chip add-chip" aria-label="Ajouter une destination" onClick={onAdd}><Icon name="plus" size={14} /></button>
+      </div>
+      {d && own.length > 1 && (
+        <div className="chips wrap">
+          {own.map((b) => <button key={b.id} className={`chip small ${bloc?.id === b.id ? "on" : ""}`} onClick={() => setSelBloc(b.id)}>{b.name}</button>)}
+        </div>
+      )}
+      {d && bloc && (
+        <BlocFiche bloc={bloc} posts={posts.filter((p) => p.bloc_id === bloc.id)} destId={d.id}
+          onOpenPost={onOpenPost} onRename={() => rename(bloc)} onDelete={() => remove(bloc)} />
+      )}
+      {d && <button className="btn ghost wide" onClick={() => onOpenDest(d.id)}>Ouvrir la fiche {d.name} →</button>}
+    </>
   );
 }
