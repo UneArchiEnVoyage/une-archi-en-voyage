@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "../components/Icon";
 import { Photo } from "./Photo";
 import type { Bloc, Destination, Post } from "./model";
@@ -114,24 +114,12 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
   );
 }
 
-/** « Bonjour, Maëlig » qui s'écrit comme si on le tapait (seulement à l'ouverture de l'appli). */
+/** « Bonjour, » tout de suite, puis « Maëlig » qui s'écrit à la main (seulement à l'ouverture de l'appli). */
 function Typed({ intro }: { intro: boolean }) {
-  const a = "Bonjour,", b = "Maëlig", total = a.length + b.length;
-  const [n, setN] = useState(intro ? 0 : total);
-  useEffect(() => {
-    if (n >= total) return;
-    const t = setTimeout(() => setN((x) => x + 1), n === 0 ? 350 : n === a.length ? 260 : 85);
-    return () => clearTimeout(t);
-  }, [n]);
-  const part = (txt: string, from: number) => {
-    const k = Math.max(0, Math.min(txt.length, n - from));
-    return <>{txt.slice(0, k)}<span className="typed-rest">{txt.slice(k)}</span></>;
-  };
-  const caretOnA = n < a.length;
   return (
     <h1 aria-label="Bonjour, Maëlig">
-      {part(a, 0)}{caretOnA && n < total && <i className="caret" />}<br />
-      <em>{part(b, a.length)}{!caretOnA && n < total && <i className="caret" />}</em>
+      Bonjour,<br />
+      <span className={`hand ${intro ? "writing" : ""}`}>Maëlig</span>
     </h1>
   );
 }

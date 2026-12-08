@@ -681,3 +681,7 @@ label.hero-btn { cursor: pointer; }
 .side-items small, .side-settings small { display: block; font-size: 11.5px; color: #E2C9C3; margin-top: 2px; }
 .side-ic { width: 38px; height: 38px; flex: none; border-radius: 50%; background: rgba(247,239,234,.12); display: grid; place-items: center; }
 .side-settings { margin-top: auto; }
+/* « Maëlig » écrit à la main : écriture manuscrite révélée de gauche à droite */
+.home-hello .hand { font-family: "Allura", var(--serif); font-size: 1.32em; line-height: .9; color: var(--accent); display: inline-block; padding: 0 .15em .05em 0; }
+@keyframes handwrite { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.home-hello .hand.writing { animation: handwrite 1.8s cubic-bezier(.45,.05,.35,1) .5s both; }
