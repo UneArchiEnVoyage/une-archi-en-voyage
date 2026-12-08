@@ -655,7 +655,7 @@ label.hero-btn { cursor: pointer; }
 .home.intro .carnet-grid { animation: fade .9s ease 3.6s both; }
 @media (prefers-reduced-motion: reduce) { .home.intro * { animation: none !important; } }
 /* Accueil : uniquement des rectangles arrondis (plus d'arches) */
-.une-photo { border-radius: 999px 999px 4px 4px; }
+.une-photo { border-radius: 4px 140px 4px 4px; }
 .carnet-photo, .carnet-photo.arch { border-radius: 3px; }
 .une-card, .carnet-card { border-radius: 2px; }
 .carnet-thumb { border-radius: 3px; }
