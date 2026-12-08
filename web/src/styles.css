@@ -699,3 +699,9 @@ label.hero-btn { cursor: pointer; }
   border: 1px solid rgba(255, 251, 248, .7); color: var(--ink); box-shadow: 0 12px 30px rgba(63,17,22,.12); }
 .carnet-card.dark .eb, .carnet-card.dark .carnet-sub { color: #7E5E4B; }
 .carnet-card .carnet-n { color: var(--accent); opacity: .55; }
+/* « Maëlig » : bordeaux plus clair que « Bonjour », et le g qui passe par-dessus la photo */
+.home-hello { position: relative; z-index: 3; }
+.home-hello .hand { color: #A3505C; position: relative; z-index: 3; padding-bottom: .25em; margin-bottom: -.35em; }
+@keyframes handwrite { from { clip-path: inset(-30% 100% -60% -5%); } to { clip-path: inset(-30% -5% -60% -5%); } }
+.home-hello .hand.writing { animation-name: handwrite; }
+.home-une { position: relative; z-index: 1; }
