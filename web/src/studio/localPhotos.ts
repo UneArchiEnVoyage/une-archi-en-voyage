@@ -44,12 +44,32 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 const keyOf = (ref: string) => (isLocal(ref) ? ref.slice(LOCAL.length) : ref);
 
 /** Envoie une image (déjà réduite) dans l'espace privé. Renvoie « cloud:… » ou null si impossible. */
+export let lastPhotoError: string | null = null;
 async function upload(blob: Blob): Promise<string | null> {
   const { data: u } = await supabase.auth.getUser();
-  if (!u.user) return null;
+  if (!u.user) { lastPhotoError = "Pas connectée"; return null; }
   const path = `${u.user.id}/${newId()}.jpg`;
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
-  return error ? null : CLOUD + path;
+  if (error) { lastPhotoError = error.message; return null; }
+  lastPhotoError = null;
+  return CLOUD + path;
+}
+
+/** Compte les photos encore « local: » dans les données, et combien sont présentes sur cet appareil. */
+export async function localPhotoStatus(): Promise<{ total: number; here: number }> {
+  const refs: string[] = [];
+  const { data: posts } = await supabase.from("posts").select("photos");
+  for (const p of posts ?? []) for (const r of (p.photos ?? []) as string[]) if (isLocal(r)) refs.push(r);
+  const { data: dests } = await supabase.from("destinations").select("cover_url").like("cover_url", "local:%");
+  for (const d of dests ?? []) refs.push(d.cover_url);
+  const { data: places } = await supabase.from("places").select("photo_url").like("photo_url", "local:%");
+  for (const pl of places ?? []) refs.push(pl.photo_url);
+  const keys = await tx<IDBValidKey[]>("readonly", (s) => s.getAllKeys()).catch(() => [] as IDBValidKey[]);
+  let boards = 0;
+  for (const k of keys) if (typeof k === "string" && k.startsWith("board:")) boards += ((await tx<string[] | undefined>("readonly", (s) => s.get(k)).catch(() => undefined)) ?? []).length;
+  let here = boards;
+  for (const r of refs) if (await idbGet(keyOf(r))) here++;
+  return { total: refs.length + boards, here };
 }
 
 /**

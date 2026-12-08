@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { mcpEndpoint, shareEndpoint, supabase } from "../supabase";
 import type { Place } from "../model";
 import { callInstagram, clearInstagramCache } from "../studio/instagram";
+import { lastPhotoError, localPhotoStatus, syncLocalPhotos } from "../studio/localPhotos";
 
 function download(name: string, content: string, type: string) {
   const a = document.createElement("a");
@@ -54,6 +55,8 @@ export function Settings({ places, email }: { places: Place[]; email?: string })
   return (
     <section className="page">
       <header className="page-head"><h1>Réglages</h1><p className="muted">{email}</p></header>
+
+      <PhotoSync />
 
       <InstagramLink />
 
@@ -236,6 +239,39 @@ function InstagramLink() {
         </>
       )}
       {msg && <p className={msg.ok ? "hint" : "error"}>{msg.text}</p>}
+    </>
+  );
+}
+
+
+/** État de l'envoi des photos vers l'espace privé, avec message d'erreur exact. */
+function PhotoSync() {
+  const [st, setSt] = useState<{ total: number; here: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const refresh = () => localPhotoStatus().then(setSt).catch((e) => setMsg(String(e)));
+  useEffect(() => { refresh(); }, []);
+
+  async function send() {
+    setBusy(true); setMsg(null);
+    try {
+      const n = await syncLocalPhotos();
+      setMsg(lastPhotoError ? `Erreur : ${lastPhotoError}` : n ? `${n} photo${n > 1 ? "s" : ""} envoyée${n > 1 ? "s" : ""}.` : "Rien à envoyer depuis cet appareil.");
+    } catch (e) { setMsg(`Erreur : ${(e as Error).message}`); }
+    await refresh();
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <h2 className="section-title">Photos</h2>
+      {st === null ? <p className="hint">Vérification…</p> : st.total === 0 ? (
+        <p>Toutes vos photos sont dans votre espace privé et visibles sur tous vos appareils.</p>
+      ) : (
+        <p>{st.total} photo{st.total > 1 ? "s" : ""} pas encore envoyée{st.total > 1 ? "s" : ""}, dont <strong>{st.here} sur cet appareil</strong>.{st.here < st.total ? " Les autres sont sur un autre appareil (ou dans Safari si vous les avez ajoutées hors de l'icône de l'écran d'accueil) : ouvrez l'appli là-bas." : ""}</p>
+      )}
+      <button className="btn" disabled={busy} onClick={send}>{busy ? "Envoi en cours…" : "Envoyer maintenant"}</button>
+      {msg && <p className={msg.startsWith("Erreur") ? "error" : "hint"}>{msg}</p>}
     </>
   );
 }
