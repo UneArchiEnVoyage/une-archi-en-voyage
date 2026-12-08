@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Icon } from "../components/Icon";
 import { Photo } from "./Photo";
 import type { Bloc, Destination, Post } from "./model";
@@ -23,8 +24,12 @@ function blocTitle(name: string, dest: string) {
   return t;
 }
 
+// L'animation d'arrivée ne se joue qu'à l'ouverture de l'appli, pas à chaque retour sur l'accueil.
+let introPlayed = false;
+
 /** Accueil façon magazine : la une (prochain post) puis le carnet des destinations. */
 export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewPost, onSettings }: Props) {
+  const [intro] = useState(() => { const first = !introPlayed; introPlayed = true; return first; });
   const now = new Date().toISOString();
   const cover = (d: Destination) => d.cover_url ?? posts.find((p) => p.destination_id === d.id && p.photos[0])?.photos[0] ?? null;
 
@@ -50,7 +55,7 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
   const nextDay = next?.scheduled_at ? new Date(next.scheduled_at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" }) : "";
 
   return (
-    <div className="home">
+    <div className={`home ${intro ? "intro" : ""}`}>
       <header className="home-top">
         <button className="home-icon" onClick={onSettings} aria-label="Réglages"><Icon name="settings" size={19} /></button>
         <span className="home-brand">Une archi en voyage</span>
@@ -82,7 +87,7 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
       </div>
 
       {featured.map((d, i) => (
-        <article key={d.id} className={`carnet-row ${i % 2 ? "alt" : ""}`}>
+        <article key={d.id} className={`carnet-row ${i % 2 ? "alt" : ""}`} style={{ animationDelay: `${1.5 + i * 0.18}s` }}>
           <button className={`carnet-photo ${i % 2 ? "" : "arch"}`} onClick={() => onOpenDest(d.id)} aria-label={`Ouvrir ${d.name}`}>
             <Photo src={cover(d)} label={d.name} />
           </button>
