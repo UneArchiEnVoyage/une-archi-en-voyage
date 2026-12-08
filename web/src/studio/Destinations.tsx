@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { DEPARTMENTS, DEST_KINDS, DEST_STATUSES, SEASONS, durationOf, seasonOf, shortDate, statusLabel, tripDates, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
@@ -27,6 +27,15 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
   const [cat, setCat] = useState<string>("tous");
   const [dep, setDep] = useState<string>("tous");
   const [openDep, setOpenDep] = useState<string | null>(null);
+  // Un département s'ouvre comme une destination : on lui crée sa propre fiche la première fois (aucune donnée supprimée ni fusionnée).
+  const creatingDep = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openDep || creatingDep.current === openDep) return;
+    if (destinations.some((d) => isDepDest(d) && d.department === openDep)) return;
+    creatingDep.current = openDep;
+    supabase.from("destinations").insert({ name: openDep, kind: "bretagne", department: openDep, country: "France", status: "en_cours" })
+      .then(() => { creatingDep.current = null; });
+  }, [openDep, destinations]);
   const [depCovers, setDepCovers] = useState<Record<string, string | null>>({});
   const loadDepCovers = () => supabase.from("departements").select("name,cover_url").then(({ data }) => {
     if (data) setDepCovers(Object.fromEntries(data.map((x) => [x.name, x.cover_url])));
@@ -38,7 +47,7 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
 
   const shown = useMemo(() => {
     const list = destinations.filter((d) =>
-      (openDep || cat === "tous" || d.kind === cat) &&
+      !isDepDest(d) && (openDep || cat === "tous" || d.kind === cat) &&
       (openDep ? d.kind === "bretagne" && d.department === openDep : dep === "tous" || d.department === dep) &&
       (season === "toutes" || seasonOf(d) === season) &&
       (status === "tous" || d.status === status));
@@ -65,34 +74,18 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
   }
 
   if (openDep) {
-    const inside = destinations.filter((d) => d.kind === "bretagne" && d.department === openDep).sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const cover = depCovers[openDep] ?? null;
+    const depDest = destinations.find((d) => isDepDest(d) && d.department === openDep);
+    if (!depDest) return <div className="page"><p className="hint">Ouverture de {openDep}…</p></div>;
+    const ids = new Set(destinations.filter((d) => d.kind === "bretagne" && d.department === openDep).map((d) => d.id));
     return (
-      <div className="dest-detail">
-        <div className="dest-hero">
-          {cover ? <Photo src={cover} /> : <div className="dest-hero-empty" />}
-          <button className="icon-btn hero-btn left" onClick={() => setOpenDep(null)} aria-label="Retour"><Icon name="back" /></button>
-          <label className="btn small hero-btn right">
-            {cover ? "Changer la photo" : "Ajouter une photo"}
-            <input type="file" accept="image/*" hidden onChange={async (e) => {
-              const f = e.target.files?.[0]; e.target.value = "";
-              if (!f) return;
-              await supabase.from("departements").upsert({ name: openDep, cover_url: await savePhoto(f) });
-              loadDepCovers();
-            }} />
-          </label>
-          <div className="dest-hero-text">
-            <small>Bretagne secrète · {inside.length} destination{inside.length > 1 ? "s" : ""}</small>
-            <h1>{openDep}</h1>
-          </div>
-        </div>
-        <div className="page dest-body">
-          <div className="section-row"><h3>Blocs</h3><span className="muted">{inside.length}</span></div>
-          <DepBlocs inside={inside} posts={posts} blocs={blocs} ideas={ideas} collabs={collabs} onOpenPost={onOpenPost} onEdit={(x) => setEditing(x)}
-            onAdd={() => setEditing({ kind: "bretagne", status: "a_venir", department: openDep as Destination["department"], country: "France" })} />
-        </div>
-        {editing && <DestinationEditor value={editing} onClose={() => setEditing(null)} />}
-      </div>
+      <>
+        <DestinationDetail d={depDest} cover={depCovers[openDep] ?? depDest.cover_url}
+          posts={posts.filter((p) => p.destination_id && ids.has(p.destination_id))}
+          ideas={ideas.filter((i) => i.destination_id && ids.has(i.destination_id))} collabs={collabs.filter((c) => c.destination_id && ids.has(c.destination_id))}
+          blocs={blocs.filter((b) => b.destination_id && ids.has(b.destination_id))}
+          onBack={() => setOpenDep(null)} onEdit={() => setEditing(depDest)} onOpenPost={onOpenPost} />
+        {editing && <DestinationEditor value={editing} onClose={(deleted) => { setEditing(null); if (deleted) setOpenDep(null); }} />}
+      </>
     );
   }
 
@@ -134,7 +127,7 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
         {!openDep && (cat === "tous" || cat === "bretagne") && DEPARTMENTS.map((name) => {
           const inside = shown.filter((d) => d.kind === "bretagne" && d.department === name);
           if (!inside.length && (season !== "toutes" || status !== "tous")) return null;
-          const all = destinations.filter((d) => d.kind === "bretagne" && d.department === name);
+          const all = destinations.filter((d) => d.kind === "bretagne" && d.department === name && !isDepDest(d));
           const done = all.filter((d) => d.status === "termine").length;
           return (
             <li key={`dep-${name}`}>
@@ -165,13 +158,14 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
   );
 }
 
-function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, onOpenPost, backLabel, embedded }: {
+function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, onOpenPost, backLabel, embedded, cover: coverProp }: {
+  cover?: string | null;
   d: Destination; posts: Post[]; ideas: Idea[]; collabs: Collab[]; blocs: Bloc[];
   onBack: () => void; onEdit: () => void; onOpenPost: (p: Partial<Post>) => void; backLabel?: string; embedded?: boolean;
 }) {
   void backLabel;
   const [partner, setPartner] = useState("");
-  const cover = d.cover_url ?? posts.find((p) => p.photos[0])?.photos[0];
+  const cover = coverProp ?? d.cover_url ?? posts.find((p) => p.photos[0])?.photos[0];
   const ordered = [...blocs].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const loose = posts.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id));
   const [sel, setSel] = useState<string | null>(null);
@@ -241,9 +235,10 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         {showChips && <>
         <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>
         <div className="chips wrap bloc-tabs">
-          {ordered.map((b) => (
-            <button key={b.id} className={`chip ${current === b.id ? "on" : ""}`} onClick={() => setSel(b.id)}>
-              {chipLabel(b)} <small>{posts.filter((p) => p.bloc_id === b.id).length}/9</small>
+          {ordered.map((b, i) => (
+            <button key={b.id} className={`chip bloc-chip ${current === b.id ? "on" : ""}`} onClick={() => setSel(b.id)} title={b.name}>
+              <span>Bloc {i + 1} <small>{posts.filter((p) => p.bloc_id === b.id).length}/9</small></span>
+              <i className="bloc-chip-name">{chipLabel(b)}</i>
             </button>
           ))}
           {loose.length > 0 && <button className={`chip ${current === "ranger" ? "on" : ""}`} onClick={() => setSel("ranger")}>À ranger <small>{loose.length}</small></button>}
@@ -252,7 +247,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         </>}
 
         {currentBloc && (
-          <BlocFiche bloc={currentBloc} posts={posts.filter((p) => p.bloc_id === currentBloc.id)} destId={d.id}
+          <BlocFiche bloc={currentBloc} posts={posts.filter((p) => p.bloc_id === currentBloc.id)} destId={currentBloc.destination_id ?? d.id}
             onOpenPost={onOpenPost} onRename={() => renameBloc(currentBloc)} onDelete={() => deleteBloc(currentBloc)} />
         )}
         {current === "ranger" && (
@@ -531,30 +526,5 @@ function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
   );
 }
 
-
-/** Page d'un département : ses destinations en onglets ; la fiche complète de celle choisie apparaît en dessous (comme les blocs de Budapest). */
-function DepBlocs({ inside, posts, blocs, ideas, collabs, onOpenPost, onEdit, onAdd }: {
-  inside: Destination[]; posts: Post[]; blocs: Bloc[]; ideas: Idea[]; collabs: Collab[];
-  onOpenPost: (p: Partial<Post>) => void; onEdit: (d: Destination) => void; onAdd: () => void;
-}) {
-  const [sel, setSel] = useState<string | null>(null);
-  const d = inside.find((x) => x.id === sel) ?? inside[0] ?? null;
-  return (
-    <>
-      <div className="chips wrap bloc-tabs">
-        {inside.map((x) => (
-          <button key={x.id} className={`chip ${d?.id === x.id ? "on" : ""}`} onClick={() => setSel(x.id)}>
-            {x.name} <small>{posts.filter((p) => p.destination_id === x.id && p.status !== "publie").length}/9</small>{x.status === "termine" && <small>✓</small>}
-          </button>
-        ))}
-        <button className="chip add-chip" aria-label="Ajouter une destination" onClick={onAdd}><Icon name="plus" size={14} /></button>
-      </div>
-      {d && (
-        <DestinationDetail key={d.id} embedded d={d} posts={posts.filter((p) => p.destination_id === d.id)}
-          ideas={ideas.filter((i) => i.destination_id === d.id)} collabs={collabs.filter((c) => c.destination_id === d.id)}
-          blocs={blocs.filter((b) => b.destination_id === d.id)}
-          onBack={() => undefined} onEdit={() => onEdit(d)} onOpenPost={onOpenPost} />
-      )}
-    </>
-  );
-}
+/** Fiche « département » (Ille-et-Vilaine…) : une destination qui porte le nom de son département. */
+function isDepDest(d: Destination) { return d.kind === "bretagne" && !!d.department && d.name === d.department; }

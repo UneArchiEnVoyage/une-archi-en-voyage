@@ -557,3 +557,5 @@ label.hero-btn { cursor: pointer; }
 .dest-embedded { display: grid; gap: 14px; }
 .embedded-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .embedded-head small { color: var(--muted); font-size: 12px; }
+.bloc-chip { flex-direction: column; align-items: flex-start; gap: 1px; max-width: 120px; padding-top: 6px; padding-bottom: 6px; }
+.bloc-chip .bloc-chip-name { font-style: normal; font-size: 10.5px; opacity: .72; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }

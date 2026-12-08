@@ -41,6 +41,7 @@ export function useStudio(userId: string | undefined) {
     if (d.data && b.data && !creatingBlocs.current) {
       // (on laisse 20 s aux destinations toutes neuves : l'écran ou ChatGPT créent leur bloc eux-mêmes)
       const missing = (d.data as Destination[]).filter((x) =>
+        !(x.kind === "bretagne" && x.name === x.department) &&
         !(b.data as Bloc[]).some((y) => y.destination_id === x.id) && Date.now() - new Date(x.created_at).getTime() > 20_000);
       if (missing.length) {
         creatingBlocs.current = true;
