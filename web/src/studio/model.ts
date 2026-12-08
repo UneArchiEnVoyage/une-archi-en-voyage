@@ -23,6 +23,7 @@ export interface Bloc {
   name: string;
   position: number;
   created_at: string;
+  notes?: string | null;
 }
 
 export interface Post {

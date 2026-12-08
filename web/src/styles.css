@@ -545,3 +545,11 @@ a.feed-tile { display: block; }
 .dep-head h2 { font-size: 34px; margin: 0; }
 .dep-cover { position: relative; }
 .dep-count { position: absolute; z-index: 1; left: 10px; bottom: 10px; font-style: normal; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px; background: rgba(255,251,248,.94); color: var(--accent); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.bloc-tabs .chip.done { border-color: var(--accent); }
+.bloc-fiche { margin-top: 4px; background: var(--card); border-radius: 22px; padding: 14px; box-shadow: var(--shadow); display: grid; gap: 10px; }
+.bloc-fiche header b { font-family: var(--serif); font-weight: 500; font-size: 24px; display: block; line-height: 1.1; }
+.bloc-fiche header small { color: var(--muted); font-size: 12px; }
+.bloc-notes { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--paper); font: inherit; font-size: 14px; resize: vertical; }
+.fiche-grid .nine-cell .feed-date { left: 5px; bottom: 5px; font-size: 9.5px; padding: 2px 6px; }
+.hero-btn.right input { display: none; }
+label.hero-btn { cursor: pointer; }

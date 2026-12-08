@@ -58,3 +58,7 @@ alter table public.departements enable row level security;
 drop policy if exists "own departements" on public.departements;
 create policy "own departements" on public.departements for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update, delete on public.departements to authenticated;
+
+-- ═════ 4. Notes des blocs (20261208400000_blocs_notes.sql) ═════
+-- Notes / description de chaque bloc (l'idée, l'ambiance, le fil conducteur). Ajoute seulement une colonne.
+alter table public.blocs add column if not exists notes text;

@@ -64,6 +64,51 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
     );
   }
 
+  if (openDep) {
+    const inside = destinations.filter((d) => d.kind === "bretagne" && d.department === openDep).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    const cover = depCovers[openDep] ?? null;
+    return (
+      <div className="dest-detail">
+        <div className="dest-hero">
+          {cover ? <Photo src={cover} /> : <div className="dest-hero-empty" />}
+          <button className="icon-btn hero-btn left" onClick={() => setOpenDep(null)} aria-label="Retour"><Icon name="back" /></button>
+          <label className="btn small hero-btn right">
+            {cover ? "Changer la photo" : "Ajouter une photo"}
+            <input type="file" accept="image/*" hidden onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = "";
+              if (!f) return;
+              await supabase.from("departements").upsert({ name: openDep, cover_url: await savePhoto(f) });
+              loadDepCovers();
+            }} />
+          </label>
+          <div className="dest-hero-text">
+            <small>Bretagne secrète · {inside.length} destination{inside.length > 1 ? "s" : ""}</small>
+            <h1>{openDep}</h1>
+          </div>
+        </div>
+        <div className="page dest-body">
+          <div className="section-row"><h3>Blocs</h3><span className="muted">{inside.length}</span></div>
+          <div className="chips wrap bloc-tabs">
+            {inside.map((d) => {
+              const n = posts.filter((p) => p.destination_id === d.id && p.status !== "publie").length;
+              return (
+                <button key={d.id} className={`chip ${d.status === "termine" ? "done" : ""}`} onClick={() => setOpenId(d.id)}>
+                  {d.name}{n ? <small>{n}/9</small> : null}{d.status === "termine" && <small>✓</small>}
+                </button>
+              );
+            })}
+            <button className="chip add-chip" aria-label="Ajouter une destination"
+              onClick={() => setEditing({ kind: "bretagne", status: "a_venir", department: openDep as Destination["department"], country: "France" })}>
+              <Icon name="plus" size={14} />
+            </button>
+          </div>
+          <p className="hint">Touchez un bloc pour ouvrir sa fiche. ✓ = fait.</p>
+        </div>
+        {editing && <DestinationEditor value={editing} onClose={() => setEditing(null)} />}
+      </div>
+    );
+  }
+
   return (
     <div className="studio-page">
       <header className="studio-head">
@@ -71,15 +116,6 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
         <button className="round-btn" onClick={() => setEditing({ kind: "voyage", status: "a_venir" })} aria-label="Nouvelle destination"><Icon name="plus" /></button>
       </header>
 
-      {openDep ? (
-        <div className="dep-head">
-          <button className="link-btn back-link" onClick={() => setOpenDep(null)}><Icon name="back" size={16} /> Bretagne secrète</button>
-          <h2>{openDep}</h2>
-          <button className="btn small primary" onClick={() => setEditing({ kind: "bretagne", status: "a_venir", department: openDep as Destination["department"], country: "France" })}>
-            <Icon name="plus" size={16} /> Ajouter une destination ici
-          </button>
-        </div>
-      ) : (<>
       <button className="map-link" onClick={onOpenMap}>
         <Icon name="map" /> <span><b>Ma carte de voyages</b><small>Les pays faits et à venir</small></span>
       </button>
@@ -89,7 +125,6 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
           <button key={k.id} className={`chip ${cat === k.id ? "on" : ""}`} onClick={() => { setCat(k.id); setDep("tous"); }}>{k.label}</button>
         ))}
       </div>
-      </>)}
       <div className="dest-filters">
         <select value={season} onChange={(e) => setSeason(e.target.value)} aria-label="Saison">
           <option value="toutes">Saison</option>
@@ -219,13 +254,16 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           <button className="chip add-chip" onClick={newBloc} aria-label="Nouveau bloc"><Icon name="plus" size={14} /></button>
         </div>
 
-        {current && (
+        {currentBloc && (
+          <BlocFiche bloc={currentBloc} posts={posts.filter((p) => p.bloc_id === currentBloc.id)} destId={d.id}
+            onOpenPost={onOpenPost} onRename={() => renameBloc(currentBloc)} onDelete={() => deleteBloc(currentBloc)} />
+        )}
+        {current === "ranger" && (
           <>
             <ul className="post-rows">
-              {blocRows.map(({ p, n }) => (
+              {blocRows.map(({ p }) => (
                 <li key={p!.id}>
                   <button onClick={() => onOpenPost(p!)}>
-                    {currentBloc && <span className="post-num">{n}</span>}
                     <span className="post-thumb"><Photo src={p!.photos[0]} /></span>
                     <span className="post-text"><b>{p!.title || p!.rubrique || "Post sans titre"}</b><small>{[p!.rubrique, p!.scheduled_at && shortDate(p!.scheduled_at)].filter(Boolean).join(" · ")}</small></span>
                     <span className={`status-pill s-${p!.status}`}>{statusLabel(p!.status)}</span>
@@ -233,12 +271,6 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
                 </li>
               ))}
             </ul>
-            {blocRows.length === 0 && <p className="hint">Aucun post dans ce bloc pour l'instant.</p>}
-            <div className="bloc-actions">
-              <button className="link-btn" onClick={() => onOpenPost(currentBloc ? { bloc_id: currentBloc.id, destination_id: d.id } : { destination_id: d.id })}><Icon name="plus" size={16} /> Ajouter un post</button>
-              {currentBloc && <button className="link-btn" onClick={() => renameBloc(currentBloc)}>Renommer</button>}
-              {currentBloc && <button className="link-btn" onClick={() => deleteBloc(currentBloc)}>Supprimer le bloc</button>}
-            </div>
           </>
         )}
         {!current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Créer le premier bloc</button>}
@@ -453,5 +485,50 @@ function DestTile({ d, onOpen }: { d: Destination; onOpen: () => void }) {
         {dates && <small>{dates}{du ? ` · ${du} j` : ""}</small>}
       </span>
     </button>
+  );
+}
+
+
+/** Fiche d'un bloc : dates de publication, notes, grille 3×3 de ses posts (cases vides numérotées). */
+function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
+  bloc: Bloc; posts: Post[]; destId: string; onOpenPost: (p: Partial<Post>) => void; onRename: () => void; onDelete: () => void;
+}) {
+  const [notes, setNotes] = useState(bloc.notes ?? "");
+  useEffect(() => { setNotes(bloc.notes ?? ""); }, [bloc.id, bloc.notes]);
+  const live = posts.filter((p) => p.status !== "publie");
+  const cells = layoutBloc(live).cells;
+  const dates = posts.map((p) => p.scheduled_at).filter((x): x is string => !!x).sort();
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  const range = dates.length ? (dates.length === 1 || fmt(dates[0]) === fmt(dates[dates.length - 1]) ? fmt(dates[0]) : `${fmt(dates[0])} → ${fmt(dates[dates.length - 1])}`) : null;
+  const undated = live.filter((p) => !p.scheduled_at).length;
+  return (
+    <section className="bloc-fiche">
+      <header>
+        <div>
+          <b>{bloc.name}</b>
+          <small>{live.length}/9 posts{range ? ` · ${range}` : " · pas encore daté"}{range && undated ? ` · ${undated} sans date` : ""}</small>
+        </div>
+      </header>
+      <textarea className="bloc-notes" rows={2} value={notes} placeholder="Notes du bloc : l'idée, l'ambiance, le fil conducteur…"
+        onChange={(e) => setNotes(e.target.value)}
+        onBlur={() => { if (notes !== (bloc.notes ?? "")) supabase.from("blocs").update({ notes: notes.trim() || null }).eq("id", bloc.id).then(() => undefined); }} />
+      <div className="bloc-nine fiche-grid">
+        {cells.slice(0, 9).map((p, d) => p ? (
+          <button key={p.id} className="nine-cell" onClick={() => onOpenPost(p)}>
+            <Photo src={p.photos[0]} label={p.title || ""} />
+            {p.scheduled_at && <b className="feed-date">{shortDate(p.scheduled_at)}</b>}
+          </button>
+        ) : (
+          <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter le post n°${d + 1}`}
+            onClick={() => onOpenPost({ bloc_id: bloc.id, destination_id: destId, position: 9 - d })}>
+            <Icon name="plus" size={16} /><small>{d + 1}</small>
+          </button>
+        ))}
+      </div>
+      <div className="bloc-actions">
+        <button className="link-btn" onClick={onRename}>Renommer le bloc</button>
+        <button className="link-btn" onClick={onDelete}>Supprimer le bloc</button>
+      </div>
+    </section>
   );
 }
