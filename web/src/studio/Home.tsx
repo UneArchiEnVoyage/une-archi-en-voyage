@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Photo } from "./Photo";
 import type { Bloc, Destination, Post } from "./model";
@@ -64,7 +64,7 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
 
       <section className="home-hello">
         <p className="eb">{today}</p>
-        <h1>Bonjour,<br /><em>Maëlig</em></h1>
+        <Typed intro={intro} />
       </section>
 
       {nextDest && (
@@ -87,7 +87,7 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
       </div>
 
       {featured.map((d, i) => (
-        <article key={d.id} className={`carnet-row ${i % 2 ? "alt" : ""}`} style={{ animationDelay: `${1.5 + i * 0.18}s` }}>
+        <article key={d.id} className={`carnet-row ${i % 2 ? "alt" : ""}`} style={{ animationDelay: `${2.7 + i * 0.25}s` }}>
           <button className={`carnet-photo ${i % 2 ? "" : "arch"}`} onClick={() => onOpenDest(d.id)} aria-label={`Ouvrir ${d.name}`}>
             <Photo src={cover(d)} label={d.name} />
           </button>
@@ -111,5 +111,27 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
         </div>
       )}
     </div>
+  );
+}
+
+/** « Bonjour, Maëlig » qui s'écrit comme si on le tapait (seulement à l'ouverture de l'appli). */
+function Typed({ intro }: { intro: boolean }) {
+  const a = "Bonjour,", b = "Maëlig", total = a.length + b.length;
+  const [n, setN] = useState(intro ? 0 : total);
+  useEffect(() => {
+    if (n >= total) return;
+    const t = setTimeout(() => setN((x) => x + 1), n === 0 ? 350 : n === a.length ? 260 : 85);
+    return () => clearTimeout(t);
+  }, [n]);
+  const part = (txt: string, from: number) => {
+    const k = Math.max(0, Math.min(txt.length, n - from));
+    return <>{txt.slice(0, k)}<span className="typed-rest">{txt.slice(k)}</span></>;
+  };
+  const caretOnA = n < a.length;
+  return (
+    <h1 aria-label="Bonjour, Maëlig">
+      {part(a, 0)}{caretOnA && n < total && <i className="caret" />}<br />
+      <em>{part(b, a.length)}{!caretOnA && n < total && <i className="caret" />}</em>
+    </h1>
   );
 }
