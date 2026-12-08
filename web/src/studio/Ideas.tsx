@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
-import { FORMATS, RUBRIQUES, type Destination, type Idea, type Post } from "./model";
+import { DEPARTMENTS, DEST_KINDS, FORMATS, RUBRIQUES, type Destination, type Idea, type Post } from "./model";
 
 export function Ideas({ ideas, destinations, onMakePost }: {
   ideas: Idea[]; destinations: Destination[]; onMakePost: (p: Partial<Post>) => void;
@@ -11,6 +11,10 @@ export function Ideas({ ideas, destinations, onMakePost }: {
   const [rubrique, setRubrique] = useState("");
   const [format, setFormat] = useState("");
   const [filter, setFilter] = useState("tous");
+  const [cat, setCat] = useState("tous");
+  const [dep, setDep] = useState("tous");
+  const [rub, setRub] = useState("toutes");
+  const [sort, setSort] = useState<"recent" | "ancien" | "destination">("recent");
   const destName = (id: string | null) => destinations.find((d) => d.id === id)?.name;
 
   async function add() {
@@ -19,7 +23,23 @@ export function Ideas({ ideas, destinations, onMakePost }: {
     setText("");
   }
 
-  const shown = filter === "tous" ? ideas : ideas.filter((i) => i.destination_id === filter);
+  const destOf = (id: string | null) => destinations.find((d) => d.id === id);
+  const catDests = destinations
+    .filter((d) => (cat === "tous" || d.kind === cat) && (dep === "tous" || d.department === dep))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const shown = ideas
+    .filter((i) => {
+      const d = destOf(i.destination_id);
+      if (cat !== "tous" && d?.kind !== cat) return false;
+      if (dep !== "tous" && d?.department !== dep) return false;
+      if (filter !== "tous" && i.destination_id !== filter) return false;
+      if (rub !== "toutes" && i.rubrique !== rub) return false;
+      return true;
+    })
+    .sort((a, b) =>
+      sort === "ancien" ? a.created_at.localeCompare(b.created_at)
+      : sort === "destination" ? (destOf(a.destination_id)?.name ?? "~").localeCompare(destOf(b.destination_id)?.name ?? "~", "fr") || b.created_at.localeCompare(a.created_at)
+      : b.created_at.localeCompare(a.created_at));
 
   return (
     <div className="studio-page">
@@ -44,14 +64,35 @@ export function Ideas({ ideas, destinations, onMakePost }: {
         <button className="btn primary" onClick={add} disabled={!text.trim()}><Icon name="plus" size={18} /> Noter l'idée</button>
       </div>
 
-      {destinations.length > 0 && (
-        <div className="chips studio-chips">
-          <button className={`chip ${filter === "tous" ? "on" : ""}`} onClick={() => setFilter("tous")}>Toutes</button>
-          {destinations.map((d) => <button key={d.id} className={`chip ${filter === d.id ? "on" : ""}`} onClick={() => setFilter(d.id)}>{d.name}</button>)}
+      <div className="chips studio-chips">
+        {[{ id: "tous", label: "Toutes mes destinations" }, ...DEST_KINDS].map((k) => (
+          <button key={k.id} className={`chip ${cat === k.id ? "on" : ""}`} onClick={() => { setCat(k.id); setDep("tous"); setFilter("tous"); }}>{k.label}</button>
+        ))}
+      </div>
+      {cat === "bretagne" && (
+        <div className="chips studio-chips sub-chips">
+          {["tous", ...DEPARTMENTS].map((x) => (
+            <button key={x} className={`chip ${dep === x ? "on" : ""}`} onClick={() => { setDep(x); setFilter("tous"); }}>{x === "tous" ? "Tous les départements" : x}</button>
+          ))}
         </div>
       )}
+      <div className="dest-filters">
+        <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Destination">
+          <option value="tous">Destination</option>
+          {catDests.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <select value={rub} onChange={(e) => setRub(e.target.value)} aria-label="Rubrique">
+          <option value="toutes">Rubrique</option>
+          {RUBRIQUES.map((r) => <option key={r}>{r}</option>)}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Trier">
+          <option value="recent">Tri : plus récentes</option>
+          <option value="ancien">Tri : plus anciennes</option>
+          <option value="destination">Tri : par destination</option>
+        </select>
+      </div>
 
-      {shown.length === 0 ? <p className="empty">Aucune idée pour l'instant.</p> : (
+      {shown.length === 0 ? <p className="empty">{ideas.length ? "Aucune idée ne correspond à ces filtres." : "Aucune idée pour l'instant."}</p> : (
         <ul className="idea-cards">
           {shown.map((i) => (
             <li key={i.id}>
