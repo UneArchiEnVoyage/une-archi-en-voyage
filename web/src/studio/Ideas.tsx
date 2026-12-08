@@ -83,7 +83,7 @@ export function Ideas({ ideas, destinations, onMakePost }: {
         </button>
         <button className={kind === "perso" ? "on" : ""} onClick={() => setKind("perso")}>
           <span className="eb">Mon carnet</span>
-          <b>Mes idées</b>
+          <b>Mes<br /><em>réflexions</em></b>
           <small>{ideas.filter((i) => !isInspi(i)).length} idée{ideas.filter((i) => !isInspi(i)).length > 1 ? "s" : ""}</small>
         </button>
       </div>
