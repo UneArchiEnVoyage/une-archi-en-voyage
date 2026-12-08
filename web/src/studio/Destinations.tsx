@@ -236,7 +236,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>
         <div className="chips wrap bloc-tabs">
           {ordered.map((b, i) => (
-            <button key={b.id} className={`chip bloc-chip ${current === b.id ? "on" : ""}`} onClick={() => setSel(b.id)} title={b.name}>
+            <button key={b.id} className={`chip bloc-chip ${current === b.id ? "on" : ""}`} onClick={() => (current === b.id ? renameBloc(b) : setSel(b.id))} title={b.name}>
               <span>Bloc {i + 1} <small>{posts.filter((p) => p.bloc_id === b.id).length}/9</small></span>
               <i className="bloc-chip-name">{chipLabel(b)}</i>
             </button>
