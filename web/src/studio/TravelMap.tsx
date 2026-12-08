@@ -43,7 +43,7 @@ export function countryCode(name: string | null): string | null {
 }
 
 /* ───── Zone exacte de chaque destination (contour de la ville, île ou région), via OpenStreetMap ───── */
-const ZONES_KEY = "archi-zones-v4"; // v4 : { region, lieu }
+const ZONES_KEY = "archi-zones-v5"; // v5 : lieu précis seulement (département, île ou région nommée)
 type Zone = { region: GeoJSON.Geometry | null; lieu: GeoJSON.Geometry | null };
 type ZoneCache = Record<string, Zone | null>;
 const readZones = (): ZoneCache => { try { return JSON.parse(localStorage.getItem(ZONES_KEY) ?? "{}"); } catch { return {}; } };
@@ -58,7 +58,6 @@ const zoneKey = (d: Destination) => `${d.name}|${d.country ?? ""}`;
 async function fetchZone(d: Destination): Promise<Zone | null> {
   const parts = d.name.split(/\s+[-–&]\s+|\s+et\s+/).map((x) => x.trim()).filter(Boolean);
   const lieux: GeoJSON.Geometry[] = [];
-  const regions: GeoJSON.Geometry[] = [];
   const seen = new Set<string>();
   const wait = () => new Promise((res) => setTimeout(res, 1100));
   const reverse = async (lat: string, lon: string, zoom: number) => {
@@ -90,9 +89,9 @@ async function fetchZone(d: Destination): Promise<Zone | null> {
       if (!add(lieux, await reverse(hit.lat, hit.lon, 8)) && !add(lieux, hit)) lieux.push(circle([Number(hit.lon), Number(hit.lat)], 15));
     }
   }
-  if (!lieux.length && !regions.length) return null;
+  if (!lieux.length) return null;
   const merge = (l: GeoJSON.Geometry[]): GeoJSON.Geometry | null => (l.length === 0 ? null : l.length === 1 ? l[0] : { type: "GeometryCollection", geometries: l });
-  return { lieu: merge(lieux), region: merge(regions) };
+  return { lieu: merge(lieux), region: null };
 }
 
 /** Petit disque (rayon en km) pour un lieu sans contour connu. */
@@ -104,21 +103,6 @@ function circle([lng, lat]: [number, number], km: number): GeoJSON.Polygon {
   }
   return { type: "Polygon", coordinates: [pts] };
 }
-
-/** Centre approximatif d'une forme (milieu de son cadre). */
-function center(g: GeoJSON.Geometry): [number, number] {
-  let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
-  const walk = (c: unknown): void => {
-    if (Array.isArray(c) && typeof c[0] === "number") {
-      const [x, y] = c as number[];
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    } else if (Array.isArray(c)) c.forEach(walk);
-  };
-  if (g.type === "GeometryCollection") g.geometries.forEach((x) => walk((x as GeoJSON.Polygon).coordinates));
-  else walk((g as GeoJSON.Polygon).coordinates);
-  return [(x0 + x1) / 2, (y0 + y1) / 2];
-}
-const DEP_CENTER: Record<string, [number, number]> = { "22": [-2.86, 48.44], "29": [-4.1, 48.25], "35": [-1.65, 48.15], "56": [-2.85, 47.85] };
 
 const DEP_CODE: Record<string, string> = { "Côtes-d’Armor": "22", "Finistère": "29", "Ille-et-Vilaine": "35", "Morbihan": "56" };
 type St = "fait" | "a_venir";
@@ -186,16 +170,10 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       m.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: {
         "fill-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir], "fill-opacity": 0.9 } }, firstSymbol);
-      m.addSource("points", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({ id: "points", type: "circle", source: "points", maxzoom: 6, paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 5, 5, 7],
-        "circle-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir],
-        "circle-stroke-color": "#FFFBF8", "circle-stroke-width": 1.5 } });
       m.addLayer({ id: "zones-line", type: "line", source: "zones", paint: {
         "line-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir], "line-width": 1.2 } }, firstSymbol);
       m.on("click", (e) => {
-        const z = m.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["points"] })[0]
-          ?? m.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
+        const z = m.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
         if (z) {
           const ids = String((z.properties as { ids: string }).ids).split(",");
           const list = destRef.current.filter((x) => ids.includes(x.id));
@@ -276,10 +254,6 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       if (z.lieu) features.push({ type: "Feature", geometry: z.lieu, properties: props });
     }
     (m.getSource("zones") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
-    // Repère visible même en vue monde : un point au centre de chaque zone
-    const points: GeoJSON.Feature[] = features.map((f) => ({ type: "Feature", geometry: { type: "Point", coordinates: center(f.geometry) }, properties: f.properties }));
-    for (const [code, list] of byDep) points.push({ type: "Feature", geometry: { type: "Point", coordinates: DEP_CENTER[code] }, properties: { status: statusOf(list), ids: list.map((x) => x.id).join(",") } });
-    (m.getSource("points") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: points });
   }, [ready, zones, destinations, byDep]);
 
   return (
