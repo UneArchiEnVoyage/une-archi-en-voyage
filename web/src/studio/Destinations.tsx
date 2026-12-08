@@ -63,7 +63,7 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
       </header>
 
       <button className="map-link" onClick={onOpenMap}>
-        <Icon name="map" /> <span><b>Ma carte des lieux</b><small>Vos adresses enregistrées dans l'appli</small></span>
+        <Icon name="map" /> <span><b>Ma carte de voyages</b><small>Les pays faits et à venir</small></span>
       </button>
 
       <div className="chips studio-chips">

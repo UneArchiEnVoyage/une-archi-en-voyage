@@ -3,7 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { categoryOf, type Place } from "../model";
 
-const STYLE = "https://tiles.openfreemap.org/styles/positron";
+export const STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 /** Palette « papier » : fonds beiges chauds au lieu du gris d'origine. */
 const PAPER = {
@@ -18,7 +18,7 @@ const PAPER = {
   halo: "#F3E9E3",
 };
 
-function warmStyle(m: maplibregl.Map) {
+export function warmStyle(m: maplibregl.Map) {
   for (const layer of m.getStyle().layers ?? []) {
     const id = layer.id.toLowerCase();
     try {

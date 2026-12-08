@@ -22,6 +22,7 @@ import { Destinations } from "./studio/Destinations";
 import { Calendar } from "./studio/Calendar";
 import { Ideas } from "./studio/Ideas";
 import { syncLocalPhotos } from "./studio/localPhotos";
+import { TravelMap } from "./studio/TravelMap";
 
 type Tab = "feed" | "destinations" | "calendrier" | "idees" | "carte" | "liste" | "valider" | "reglages";
 const PLACE_TABS: Tab[] = ["carte", "liste", "valider"];
@@ -104,37 +105,7 @@ export default function App() {
         {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing}
           onNew={(d) => { const at = new Date(d); at.setHours(18, 0, 0, 0); setEditing({ scheduled_at: at.toISOString() }); }} />}
         {tab === "idees" && <Ideas ideas={studio.ideas} destinations={studio.destinations} onMakePost={setEditing} />}
-        {tab === "carte" && explore && <GoogleExplore onBack={() => setExplore(false)} />}
-        {tab === "carte" && !explore && (
-          <>
-            <MapView places={visible} onSelect={select} focus={selected} />
-            <div className="floating-top">
-              <div className="search-row">
-                <label className="search">
-                  <Icon name="search" size={18} />
-                  <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })}
-                    placeholder="Une ville, un café, à visiter…" aria-label="Rechercher" />
-                </label>
-                <button className="round-btn" onClick={() => setTab("destinations")} aria-label="Retour au studio"><Icon name="back" /></button>
-              </div>
-              <div className="chips">
-                <button className="chip explore-chip" onClick={() => setExplore(true)}>Explorer sur Google Maps</button>
-                <button className="chip" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Ajouter un lieu</button>
-                <button className="chip" onClick={() => setTab("liste")}>Carnet</button>
-                {suggestions.length > 0 && <button className="chip" onClick={() => setTab("valider")}>À trier ({suggestions.length})</button>}
-              </div>
-              <CategoryChips places={places} value={filters} onChange={setFilters} />
-            </div>
-            <section className={`map-sheet ${sheetOpen ? "" : "closed"}`} aria-label="Lieux affichés">
-              <button className="sheet-handle" onClick={() => setSheetOpen((v) => !v)} aria-label={sheetOpen ? "Réduire" : "Agrandir"}><span /></button>
-              <div className="sheet-head">
-                <h2>{sheetTitle(visible)}</h2>
-                <span>{visible.length} lieu{visible.length > 1 ? "x" : ""}{suggestions.length ? ` · ${suggestions.length} à trier` : ""}</span>
-              </div>
-              <PlaceStrip places={visible} onSelect={select} />
-            </section>
-          </>
-        )}
+        {tab === "carte" && <TravelMap destinations={studio.destinations} onBack={() => setTab("destinations")} />}
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
         {tab === "valider" && <button className="link-btn back-link page-back" onClick={() => setTab("carte")}><Icon name="back" size={16} /> Carte</button>}
         {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} reload={reload} />}
