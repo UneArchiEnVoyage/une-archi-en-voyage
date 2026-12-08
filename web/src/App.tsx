@@ -53,6 +53,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).has("partage") ? "carte" : "accueil"));
   const [editing, setEditing] = useState<Partial<Post> | null>(null);
+  const [menu, setMenu] = useState(false);
   const [openDest, setOpenDest] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
@@ -102,7 +103,7 @@ export default function App() {
         )}
         {tab === "accueil" && <Home destinations={studio.destinations} posts={studio.posts} blocs={studio.blocs}
           onOpenDest={(id) => { setOpenDest(id); setTab("destinations"); }} onAllDest={() => setTab("destinations")}
-          onNewPost={() => setEditing({})} onSettings={() => setTab("reglages")} />}
+          onNewPost={() => setEditing({})} onSettings={() => setMenu(true)} />}
         {tab === "feed" && <Feed posts={studio.posts} blocs={studio.blocs} destinations={studio.destinations} setPosts={studio.setPosts}
           setBlocs={studio.setBlocs} onOpen={setEditing} onAccount={() => setTab("reglages")} />}
         {tab === "destinations" && <Destinations destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas}
@@ -123,6 +124,9 @@ export default function App() {
       {editing && <PostEditor post={editing} destinations={studio.destinations} blocs={studio.blocs} allPosts={studio.posts} onClose={() => { setEditing(null); studio.reload(); }} />}
       {adding && <AddLink initial={sharedLink} onClose={() => setAdding(false)} />}
 
+      {menu && <SideMenu tab={tab} onClose={() => setMenu(false)} onGo={(t) => { setTab(t); setMenu(false); }}
+        destinations={studio.destinations} posts={studio.posts} ideas={studio.ideas} />}
+
       <nav className="tabbar" aria-label="Navigation">
         <button className={tab === "accueil" ? "on" : ""} onClick={() => setTab("accueil")} aria-label="Accueil"><Icon name="home" /></button>
         <button className={tab === "feed" ? "on" : ""} onClick={() => setTab("feed")} aria-label="Feed"><Icon name="grid" /></button>
@@ -131,6 +135,53 @@ export default function App() {
         <button className={tab === "calendrier" ? "on" : ""} onClick={() => setTab("calendrier")} aria-label="Calendrier"><Icon name="calendar" /></button>
         <button className={tab === "idees" ? "on" : ""} onClick={() => setTab("idees")} aria-label="Idées"><Icon name="bulb" /></button>
       </nav>
+    </div>
+  );
+}
+
+/** Menu latéral (s'ouvre par la gauche) avec un peu plus de détails sur chaque rubrique. */
+function SideMenu({ tab, onClose, onGo, destinations, posts, ideas }: {
+  tab: Tab; onClose: () => void; onGo: (t: Tab) => void;
+  destinations: { id: string; status: string; name: string; department?: string | null; kind: string }[];
+  posts: { status: string; scheduled_at: string | null }[]; ideas: { source_url: string | null; photo?: string | null }[];
+}) {
+  const now = new Date().toISOString();
+  const upcoming = posts.filter((p) => p.status !== "publie" && p.scheduled_at && p.scheduled_at >= now).length;
+  const toDo = posts.filter((p) => p.status !== "publie" && !p.scheduled_at).length;
+  const dests = destinations.filter((d) => !(d.kind === "bretagne" && d.name === d.department));
+  const done = dests.filter((d) => d.status === "termine").length;
+  const inspi = ideas.filter((i) => i.source_url || i.photo).length;
+  const s = (n: number, w: string) => `${n} ${w}${n > 1 ? "s" : ""}`;
+  const items: { t: Tab; icon: Parameters<typeof Icon>[0]["name"]; label: string; sub: string }[] = [
+    { t: "accueil", icon: "home", label: "Accueil", sub: "La une et le carnet" },
+    { t: "feed", icon: "grid", label: "Feed", sub: `${s(upcoming, "post")} programmé${upcoming > 1 ? "s" : ""}` },
+    { t: "destinations", icon: "pin", label: "Destinations", sub: `${s(dests.length, "destination")} · ${done} faite${done > 1 ? "s" : ""}` },
+    { t: "calendrier", icon: "calendar", label: "Calendrier", sub: toDo ? `${s(toDo, "post")} sans date` : "Tout est daté" },
+    { t: "idees", icon: "bulb", label: "Idées & inspirations", sub: `${s(inspi, "inspiration")} · ${s(ideas.length - inspi, "idée")}` },
+    { t: "carte", icon: "map", label: "Carte des voyages", sub: `${done} lieu${done > 1 ? "x" : ""} visité${done > 1 ? "s" : ""}` },
+  ];
+  return (
+    <div className="side-backdrop" onClick={onClose}>
+      <aside className="side-menu" onClick={(e) => e.stopPropagation()} aria-label="Menu">
+        <div className="side-head">
+          <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
+          <button className="side-close" onClick={onClose} aria-label="Fermer le menu"><Icon name="close" size={20} /></button>
+        </div>
+        <p className="side-title">Une archi<br /><em>en voyage</em></p>
+        <p className="side-handle">@unearchienvoyage</p>
+        <nav className="side-items">
+          {items.map((it) => (
+            <button key={it.t} className={tab === it.t ? "on" : ""} onClick={() => onGo(it.t)}>
+              <span className="side-ic"><Icon name={it.icon} size={18} /></span>
+              <span><b>{it.label}</b><small>{it.sub}</small></span>
+            </button>
+          ))}
+        </nav>
+        <button className={`side-settings ${tab === "reglages" ? "on" : ""}`} onClick={() => onGo("reglages")}>
+          <span className="side-ic"><Icon name="settings" size={18} /></span>
+          <span><b>Réglages</b><small>Instagram, ChatGPT, sauvegarde</small></span>
+        </button>
+      </aside>
     </div>
   );
 }

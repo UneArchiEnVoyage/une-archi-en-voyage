@@ -57,7 +57,7 @@ export function Home({ destinations, posts, blocs, onOpenDest, onAllDest, onNewP
   return (
     <div className={`home ${intro ? "intro" : ""}`}>
       <header className="home-top">
-        <button className="home-icon" onClick={onSettings} aria-label="Réglages"><Icon name="settings" size={19} /></button>
+        <button className="home-icon menu" onClick={onSettings} aria-label="Ouvrir le menu"><span /><span /></button>
         <span className="home-brand">Une archi en voyage</span>
         <button className="home-icon add" onClick={onNewPost} aria-label="Nouveau post"><Icon name="plus" size={18} /></button>
       </header>
