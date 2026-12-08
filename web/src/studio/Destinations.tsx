@@ -171,10 +171,8 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
   const [sel, setSel] = useState<string | null>(null);
   const current = sel === "ranger" && loose.length ? "ranger" : ordered.find((b) => b.id === sel)?.id ?? ordered[0]?.id ?? (loose.length ? "ranger" : null);
   const currentBloc = ordered.find((b) => b.id === current) ?? null;
-  const chipLabel = (b: Bloc) => {
-    const short = b.name.replace(new RegExp(`^${d.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*`, "i"), "").trim();
-    return short ? short.charAt(0).toUpperCase() + short.slice(1) : b.name;
-  };
+  const chipLabel = (b: Bloc) => blocTitle(b.name, d.name);
+
   const blocRows = currentBloc
     ? layoutBloc(posts.filter((p) => p.bloc_id === currentBloc.id)).cells.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p)
     : loose.map((p, i) => ({ p, n: i + 1 }));
@@ -238,7 +236,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           {ordered.map((b, i) => (
             <button key={b.id} className={`chip bloc-chip ${current === b.id ? "on" : ""}`} onClick={() => (current === b.id ? renameBloc(b) : setSel(b.id))} title={b.name}>
               <span>Bloc {i + 1} <small>{posts.filter((p) => p.bloc_id === b.id).length}/9</small></span>
-              <i className="bloc-chip-name">{chipLabel(b)}</i>
+              {chipLabel(b) && <i className="bloc-chip-name">{chipLabel(b)}</i>}
             </button>
           ))}
           {loose.length > 0 && <button className={`chip ${current === "ranger" ? "on" : ""}`} onClick={() => setSel("ranger")}>À ranger <small>{loose.length}</small></button>}
@@ -247,7 +245,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         </>}
 
         {currentBloc && (
-          <BlocFiche bloc={currentBloc} posts={posts.filter((p) => p.bloc_id === currentBloc.id)} destId={currentBloc.destination_id ?? d.id}
+          <BlocFiche num={ordered.indexOf(currentBloc) + 1} title={chipLabel(currentBloc)} bloc={currentBloc} posts={posts.filter((p) => p.bloc_id === currentBloc.id)} destId={currentBloc.destination_id ?? d.id}
             onOpenPost={onOpenPost} onRename={() => renameBloc(currentBloc)} onDelete={() => deleteBloc(currentBloc)} />
         )}
         {current === "ranger" && (
@@ -483,8 +481,8 @@ function DestTile({ d, onOpen }: { d: Destination; onOpen: () => void }) {
 
 
 /** Fiche d'un bloc : dates de publication, notes, grille 3×3 de ses posts (cases vides numérotées). */
-function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
-  bloc: Bloc; posts: Post[]; destId: string; onOpenPost: (p: Partial<Post>) => void; onRename: () => void; onDelete: () => void;
+function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDelete }: {
+  num: number; title: string; bloc: Bloc; posts: Post[]; destId: string; onOpenPost: (p: Partial<Post>) => void; onRename: () => void; onDelete: () => void;
 }) {
   const [notes, setNotes] = useState(bloc.notes ?? "");
   useEffect(() => { setNotes(bloc.notes ?? ""); }, [bloc.id, bloc.notes]);
@@ -498,7 +496,8 @@ function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
     <section className="bloc-fiche">
       <header>
         <div>
-          <b>{bloc.name}</b>
+          <span className="bloc-num">Bloc {num}</span>
+          {title && <b>{title}</b>}
           <small>{live.length}/9 posts{range ? ` · ${range}` : " · pas encore daté"}{range && undated ? ` · ${undated} sans date` : ""}</small>
         </div>
       </header>
@@ -528,3 +527,11 @@ function BlocFiche({ bloc, posts, destId, onOpenPost, onRename, onDelete }: {
 
 /** Fiche « département » (Ille-et-Vilaine…) : une destination qui porte le nom de son département. */
 function isDepDest(d: Destination) { return d.kind === "bretagne" && !!d.department && d.name === d.department; }
+
+/** Nom lisible d'un bloc : sans le nom de la destination devant ni « bloc 01 » derrière (vide s'il ne reste rien). */
+function blocTitle(name: string, destName: string) {
+  let t = name.replace(/\s*bloc\s*\d+\s*$/i, "").trim();
+  if (t.toLowerCase() === destName.toLowerCase()) t = "";
+  else if (t.toLowerCase().startsWith(destName.toLowerCase() + " ")) t = t.slice(destName.length).trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+}
