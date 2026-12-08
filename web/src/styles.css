@@ -484,3 +484,6 @@ a.feed-tile { display: block; }
 .mood-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; position: static !important; }
 .mood-zoom-bar { position: absolute; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; }
 .mood-zoom-bar .btn.ghost { background: rgba(255,251,248,.92); }
+/* Fenêtres (destination…) : défilent sur téléphone, boutons toujours visibles en bas */
+.modal { max-height: 92vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.modal > .actions { position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); margin: 4px -20px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); z-index: 2; }
