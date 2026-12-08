@@ -14,8 +14,8 @@ countries.registerLocale(fr);
 const COLORS = {
   paysFait: "#6D2932",
   paysAVenir: "#DDB0AC",
-  depFait: "#3F1116",
-  depAVenir: "#A8646B",
+  lieuFait: "#3F1116",
+  lieuAVenir: "#A8646B",
 };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’']/g, " ").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
@@ -42,6 +42,44 @@ export function countryCode(name: string | null): string | null {
   return num ? String(num).padStart(3, "0") : null;
 }
 
+/* ───── Zone exacte de chaque destination (contour de la ville, île ou région), via OpenStreetMap ───── */
+const ZONES_KEY = "archi-zones-v1";
+type ZoneCache = Record<string, GeoJSON.Geometry | null>;
+const readZones = (): ZoneCache => { try { return JSON.parse(localStorage.getItem(ZONES_KEY) ?? "{}"); } catch { return {}; } };
+const writeZones = (z: ZoneCache) => { try { localStorage.setItem(ZONES_KEY, JSON.stringify(z)); } catch { /* plein */ } };
+const zoneKey = (d: Destination) => `${d.name}|${d.country ?? ""}`;
+
+/** Cherche le contour d'un lieu (« Milan - Côme » → Milan + Côme). */
+async function fetchZone(d: Destination): Promise<GeoJSON.Geometry | null> {
+  const parts = d.name.split(/\s+[-–&]\s+|\s+et\s+/).map((x) => x.trim()).filter(Boolean);
+  const geoms: GeoJSON.Geometry[] = [];
+  for (const part of parts) {
+    const u = new URL("https://nominatim.openstreetmap.org/search");
+    u.searchParams.set("q", d.country ? `${part}, ${d.country}` : part);
+    u.searchParams.set("format", "jsonv2");
+    u.searchParams.set("limit", "1");
+    u.searchParams.set("polygon_geojson", "1");
+    u.searchParams.set("polygon_threshold", "0.01");
+    u.searchParams.set("accept-language", "fr");
+    const r = await fetch(u).then((x) => (x.ok ? x.json() : [])).catch(() => []);
+    const g = r[0]?.geojson as GeoJSON.Geometry | undefined;
+    if (g) geoms.push(g.type === "Point" ? circle((g as GeoJSON.Point).coordinates as [number, number], 6) : g);
+    if (parts.length > 1) await new Promise((res) => setTimeout(res, 1100));
+  }
+  if (!geoms.length) return null;
+  return geoms.length === 1 ? geoms[0] : { type: "GeometryCollection", geometries: geoms };
+}
+
+/** Petit disque (rayon en km) pour un lieu sans contour connu. */
+function circle([lng, lat]: [number, number], km: number): GeoJSON.Polygon {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32) * 2 * Math.PI;
+    pts.push([lng + (km / (111.32 * Math.cos((lat * Math.PI) / 180))) * Math.cos(a), lat + (km / 110.57) * Math.sin(a)]);
+  }
+  return { type: "Polygon", coordinates: [pts] };
+}
+
 const DEP_CODE: Record<string, string> = { "Côtes-d’Armor": "22", "Finistère": "29", "Ille-et-Vilaine": "35", "Morbihan": "56" };
 type St = "fait" | "a_venir";
 const statusOf = (list: Destination[]): St | null =>
@@ -52,6 +90,8 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
   const [picked, setPicked] = useState<{ title: string; list: Destination[] } | null>(null);
+  const [zones, setZones] = useState<ZoneCache>(readZones);
+  const [locating, setLocating] = useState<{ done: number; total: number } | null>(null);
 
   // Statut par pays et par département breton
   const { byCountry, byDep, unknown } = useMemo(() => {
@@ -95,7 +135,18 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
       m.addLayer({ id: "pays-line", type: "line", source: "pays", paint: { "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
       m.addLayer({ id: "bzh-fill", type: "fill", source: "bzh", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.92 } }, firstSymbol);
       m.addLayer({ id: "bzh-line", type: "line", source: "bzh", paint: { "line-color": "#FFFBF8", "line-width": 1 } }, firstSymbol);
+      m.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: {
+        "fill-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir], "fill-opacity": 0.9 } }, firstSymbol);
+      m.addLayer({ id: "zones-line", type: "line", source: "zones", paint: {
+        "line-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir], "line-width": 1.2 } }, firstSymbol);
       m.on("click", (e) => {
+        const z = m.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
+        if (z) {
+          const ids = String((z.properties as { ids: string }).ids).split(",");
+          const list = destRef.current.filter((x) => ids.includes(x.id));
+          if (list.length) return setPicked({ title: list[0].name, list });
+        }
         const dep = m.queryRenderedFeatures(e.point, { layers: ["bzh-fill"] })[0];
         const depList = dep ? byDepRef.current.get((dep.properties as { code: string }).code) ?? [] : [];
         if (dep && depList.length) return setPicked({ title: (dep.properties as { nom: string }).nom, list: depList });
@@ -109,6 +160,8 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
     return () => m.remove();
   }, []);
 
+  const destRef = useRef(destinations);
+  destRef.current = destinations;
   const byCountryRef = useRef(byCountry);
   const byDepRef = useRef(byDep);
   byCountryRef.current = byCountry;
@@ -127,10 +180,45 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
     const dFait = [...byDep].filter(([, l]) => statusOf(l) === "fait").map(([c]) => c);
     const dAvenir = [...byDep].filter(([, l]) => statusOf(l) === "a_venir").map(([c]) => c);
     m.setPaintProperty("bzh-fill", "fill-color", ["case",
-      ["in", ["get", "code"], ["literal", dFait]], COLORS.depFait,
-      ["in", ["get", "code"], ["literal", dAvenir]], COLORS.depAVenir,
+      ["in", ["get", "code"], ["literal", dFait]], COLORS.lieuFait,
+      ["in", ["get", "code"], ["literal", dAvenir]], COLORS.lieuAVenir,
       "rgba(0,0,0,0)"]);
   }, [ready, byCountry, byDep]);
+
+  // Recherche des contours manquants (1 par seconde, règle d'OpenStreetMap), gardés sur l'appareil.
+  useEffect(() => {
+    const todo = destinations.filter((d) => d.kind !== "bretagne" && !(zoneKey(d) in zones));
+    if (!todo.length) return;
+    let stop = false;
+    (async () => {
+      const cache = { ...zones };
+      setLocating({ done: 0, total: todo.length });
+      for (let i = 0; i < todo.length && !stop; i++) {
+        cache[zoneKey(todo[i])] = await fetchZone(todo[i]).catch(() => null);
+        writeZones(cache);
+        setZones({ ...cache });
+        setLocating({ done: i + 1, total: todo.length });
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+      setLocating(null);
+    })();
+    return () => { stop = true; };
+  }, [destinations.map((d) => zoneKey(d)).join(";")]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const groups = new Map<string, Destination[]>();
+    for (const d of destinations) {
+      if (d.kind === "bretagne") continue;
+      const k = zoneKey(d);
+      if (zones[k]) groups.set(k, [...(groups.get(k) ?? []), d]);
+    }
+    const features: GeoJSON.Feature[] = [...groups].map(([k, list]) => ({
+      type: "Feature", geometry: zones[k]!, properties: { status: statusOf(list), ids: list.map((x) => x.id).join(",") },
+    }));
+    (m.getSource("zones") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
+  }, [ready, zones, destinations]);
 
   return (
     <div className="travel-map">
@@ -140,15 +228,14 @@ export function TravelMap({ destinations, onBack }: { destinations: Destination[
           <button className="round-btn" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
           <div>
             <b>Ma carte de voyages</b>
-            <small>{done} pays visité{done > 1 ? "s" : ""} · {next} à venir</small>
+            <small>{done} pays visité{done > 1 ? "s" : ""} · {next} à venir{locating ? ` · localisation des lieux ${locating.done}/${locating.total}` : ""}</small>
           </div>
         </div>
       </div>
       <div className="travel-legend">
         <span><i style={{ background: COLORS.paysFait }} />Fait</span>
         <span><i style={{ background: COLORS.paysAVenir }} />À venir</span>
-        <span><i style={{ background: COLORS.depFait }} />Bretagne fait</span>
-        <span><i style={{ background: COLORS.depAVenir }} />Bretagne à venir</span>
+        <span><i style={{ background: `linear-gradient(135deg, ${COLORS.lieuFait} 50%, ${COLORS.lieuAVenir} 50%)` }} />Lieu exact</span>
       </div>
       {picked && (
         <div className="travel-card">
