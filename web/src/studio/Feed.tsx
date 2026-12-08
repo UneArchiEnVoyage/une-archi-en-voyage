@@ -244,7 +244,6 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
         </div>
       )}
 
-      {mode === "feed" && <p className="hint feed-hint">Appui long sur une photo pour la déplacer.</p>}
       {mode === "feed" && (
         <div className="feed-bar">
           <span>{groups.reduce((n, g) => n + g.posts.length, 0)} à venir · {blocs.length} bloc{blocs.length > 1 ? "s" : ""}</span>
@@ -254,7 +253,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
 
       {mode === "blocs" ? (
         <>
-          <p className="hint feed-hint">Les flèches montent ou descendent un bloc entier dans le feed : ses posts le suivent. Le bloc du haut sera publié en dernier.</p>
+          <p className="hint feed-hint">Le bloc du haut sera publié en dernier.</p>
           {blocs.length === 0 && <p className="empty">Créez vos blocs depuis une destination (onglet Destinations) ou en préparant un post.</p>}
           <div className="bloc-grids">
             {sortedBlocs.map((b, i) => {
