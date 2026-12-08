@@ -166,12 +166,11 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       m.addLayer({ id: "pays-fill", type: "fill", source: "pays", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.85 } }, firstSymbol);
       m.addLayer({ id: "pays-line", type: "line", source: "pays", paint: { "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
       m.addLayer({ id: "bzh-fill", type: "fill", source: "bzh", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.92 } }, firstSymbol);
-      m.addLayer({ id: "bzh-line", type: "line", source: "bzh", paint: { "line-color": "#FFFBF8", "line-width": 1 } }, firstSymbol);
+      m.addLayer({ id: "bzh-line", type: "line", source: "bzh", filter: ["in", ["get", "code"], ["literal", []]], paint: { "line-color": "#4A1820", "line-width": 0.8 } }, firstSymbol);
       m.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: {
         "fill-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir], "fill-opacity": 0.9 } }, firstSymbol);
-      m.addLayer({ id: "zones-line", type: "line", source: "zones", paint: {
-        "line-color": ["case", ["==", ["get", "status"], "fait"], COLORS.lieuFait, COLORS.lieuAVenir], "line-width": 1.2 } }, firstSymbol);
+      m.addLayer({ id: "zones-line", type: "line", source: "zones", paint: { "line-color": "#4A1820", "line-width": 0.8 } }, firstSymbol);
       m.on("click", (e) => {
         const z = m.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
         if (z) {
@@ -211,6 +210,7 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       ["in", ["get", "code"], ["literal", avenir]], COLORS.paysAVenir,
       "rgba(0,0,0,0)"]);
     const dFait = [...byDep].filter(([, l]) => statusOf(l) === "fait").map(([c]) => c);
+    m.setFilter("bzh-line", ["in", ["get", "code"], ["literal", dFait]]);
     m.setPaintProperty("bzh-fill", "fill-color", ["case",
       ["in", ["get", "code"], ["literal", dFait]], COLORS.lieuFait,
       "rgba(0,0,0,0)"]);
