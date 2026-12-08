@@ -12,10 +12,8 @@ countries.registerLocale(fr);
 
 /** Couleurs de la carte de voyages */
 const COLORS = {
-  paysFait: "#8A4148",
-  paysAVenir: "#E6C3BF",
-  regionFait: "#5E1F28",
-  regionAVenir: "#CC9894",
+  paysFait: "#6D2932",
+  paysAVenir: "#DDB0AC",
   lieuFait: "#2E0A0F",
   lieuAVenir: "#A05A61",
 };
@@ -55,7 +53,7 @@ const zoneKey = (d: Destination) => `${d.name}|${d.country ?? ""}`;
 /**
  * Deux zones par destination :
  *  - lieu   : la destination elle-même si c'est une île ou une région (Lanzarote, Corse), sinon son département (Bordeaux → Gironde)
- *  - region : la grande région qui la contient (Lanzarote → Canaries, Bordeaux → Nouvelle-Aquitaine)
+ *  (les archipels comme les Canaries sont déjà dans la forme de leur pays)
  */
 async function fetchZone(d: Destination): Promise<Zone | null> {
   const parts = d.name.split(/\s+[-–&]\s+|\s+et\s+/).map((x) => x.trim()).filter(Boolean);
@@ -91,7 +89,6 @@ async function fetchZone(d: Destination): Promise<Zone | null> {
     if (!(big && add(lieux, hit))) {
       if (!add(lieux, await reverse(hit.lat, hit.lon, 8)) && !add(lieux, hit)) lieux.push(circle([Number(hit.lon), Number(hit.lat)], 15));
     }
-    add(regions, await reverse(hit.lat, hit.lon, 5));
   }
   if (!lieux.length && !regions.length) return null;
   const merge = (l: GeoJSON.Geometry[]): GeoJSON.Geometry | null => (l.length === 0 ? null : l.length === 1 ? l[0] : { type: "GeometryCollection", geometries: l });
@@ -184,10 +181,6 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       m.addSource("bzh", { type: "geojson", data: bzh });
       m.addLayer({ id: "pays-fill", type: "fill", source: "pays", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.85 } }, firstSymbol);
       m.addLayer({ id: "pays-line", type: "line", source: "pays", paint: { "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
-      m.addSource("regions", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({ id: "regions-fill", type: "fill", source: "regions", paint: {
-        "fill-color": ["case", ["==", ["get", "status"], "fait"], COLORS.regionFait, COLORS.regionAVenir], "fill-opacity": 0.85 } }, firstSymbol);
-      m.addLayer({ id: "regions-line", type: "line", source: "regions", paint: { "line-color": "#FFFBF8", "line-width": 0.6 } }, firstSymbol);
       m.addLayer({ id: "bzh-fill", type: "fill", source: "bzh", paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.92 } }, firstSymbol);
       m.addLayer({ id: "bzh-line", type: "line", source: "bzh", paint: { "line-color": "#FFFBF8", "line-width": 1 } }, firstSymbol);
       m.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -277,15 +270,12 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       if (zones[k]) groups.set(k, [...(groups.get(k) ?? []), d]);
     }
     const features: GeoJSON.Feature[] = [];
-    const regionFeatures: GeoJSON.Feature[] = [];
     for (const [k, list] of groups) {
       const z = zones[k]!;
       const props = { status: statusOf(list), ids: list.map((x) => x.id).join(",") };
       if (z.lieu) features.push({ type: "Feature", geometry: z.lieu, properties: props });
-      if (z.region) regionFeatures.push({ type: "Feature", geometry: z.region, properties: props });
     }
     (m.getSource("zones") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
-    (m.getSource("regions") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: regionFeatures });
     // Repère visible même en vue monde : un point au centre de chaque zone
     const points: GeoJSON.Feature[] = features.map((f) => ({ type: "Feature", geometry: { type: "Point", coordinates: center(f.geometry) }, properties: f.properties }));
     for (const [code, list] of byDep) points.push({ type: "Feature", geometry: { type: "Point", coordinates: DEP_CENTER[code] }, properties: { status: statusOf(list), ids: list.map((x) => x.id).join(",") } });
@@ -307,11 +297,9 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       <div className="travel-legend">
         <span className="lg-title">Fait</span>
         <span><i style={{ background: COLORS.paysFait }} />Pays</span>
-        <span><i style={{ background: COLORS.regionFait }} />Région</span>
         <span><i style={{ background: COLORS.lieuFait }} />Lieu</span>
         <span className="lg-title">À venir</span>
         <span><i style={{ background: COLORS.paysAVenir }} />Pays</span>
-        <span><i style={{ background: COLORS.regionAVenir }} />Région</span>
         <span><i style={{ background: COLORS.lieuAVenir }} />Lieu</span>
       </div>
       {picked && (
