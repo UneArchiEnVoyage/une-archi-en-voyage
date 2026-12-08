@@ -694,3 +694,8 @@ label.hero-btn { cursor: pointer; }
 .carnet-photo, .carnet-photo.arch { border-radius: 26px; }
 .carnet-card, .une-card { border-radius: 22px; }
 .carnet-thumb { border-radius: 20px; }
+/* Carnet : cartes en verre dépoli (transparence) au lieu de blanc / bordeaux plein */
+.carnet-card, .carnet-card.dark { background: rgba(255, 251, 248, .58); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+  border: 1px solid rgba(255, 251, 248, .7); color: var(--ink); box-shadow: 0 12px 30px rgba(63,17,22,.12); }
+.carnet-card.dark .eb, .carnet-card.dark .carnet-sub { color: #7E5E4B; }
+.carnet-card .carnet-n { color: var(--accent); opacity: .55; }
