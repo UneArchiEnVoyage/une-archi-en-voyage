@@ -124,6 +124,12 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
       {destinations.length === 0 && <p className="empty">Créez votre première destination (un voyage, une escapade, un coin de Bretagne) pour y ranger vos posts.</p>}
       {destinations.length > 0 && shown.length === 0 && <p className="empty">Aucune destination ne correspond à ces filtres.</p>}
       <ul className="dest-gallery">
+        {shown.filter((d) => openDep || d.kind !== "bretagne").sort((x, y) => KIND_RANK[x.kind] - KIND_RANK[y.kind]).map((d) => (
+          <li key={d.id}>
+            <CoverButton cover={d.cover_url} onPick={async (ref) => { await supabase.from("destinations").update({ cover_url: ref }).eq("id", d.id); }} />
+            <DestTile d={d} onOpen={() => setOpenId(d.id)} />
+          </li>
+        ))}
         {!openDep && (cat === "tous" || cat === "bretagne") && DEPARTMENTS.map((name) => {
           const inside = shown.filter((d) => d.kind === "bretagne" && d.department === name);
           if (!inside.length && (season !== "toutes" || status !== "tous")) return null;
@@ -146,12 +152,6 @@ export function Destinations({ destinations, posts, ideas, collabs, blocs, onOpe
             </li>
           );
         })}
-        {shown.filter((d) => openDep || d.kind !== "bretagne").map((d) => (
-          <li key={d.id}>
-            <CoverButton cover={d.cover_url} onPick={async (ref) => { await supabase.from("destinations").update({ cover_url: ref }).eq("id", d.id); }} />
-            <DestTile d={d} onOpen={() => setOpenId(d.id)} />
-          </li>
-        ))}
       </ul>
       {editing && <DestinationEditor value={editing} onClose={() => setEditing(null)} />}
     </div>
@@ -535,3 +535,6 @@ function blocTitle(name: string, destName: string) {
 }
 
 function niceCountry(s: string | null) { return s && s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; }
+
+/** Ordre d'affichage dans « Toutes » : voyages, puis escapades & découvertes, puis Bretagne. */
+const KIND_RANK: Record<string, number> = { voyage: 0, escapade: 1, bretagne: 2 };
