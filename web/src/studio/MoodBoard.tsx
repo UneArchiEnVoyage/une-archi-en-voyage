@@ -4,17 +4,30 @@ import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 
-type Mood = { id: string; ref: string };
+type Mood = { id: string; ref: string; caption?: string | null };
 
 /** Mood board libre d'une destination : photos en vrac, en mosaïque, synchronisées sur tous les appareils. */
 export function MoodBoard({ destId }: { destId: string }) {
   const [items, setItems] = useState<Mood[] | null>(null);
   const [busy, setBusy] = useState(0);
   const [zoom, setZoom] = useState<Mood | null>(null);
+  const [caption, setCaption] = useState("");
+  const [capErr, setCapErr] = useState(false);
+  const open = (m: Mood) => { setZoom(m); setCaption(m.caption ?? ""); setCapErr(false); };
+  async function saveCaption() {
+    if (!zoom || caption.trim() === (zoom.caption ?? "")) return;
+    const v = caption.trim() || null;
+    const { error } = await supabase.from("mood_photos").update({ caption: v }).eq("id", zoom.id);
+    if (error) { setCapErr(true); return; }
+    setItems((x) => (x ?? []).map((i) => (i.id === zoom.id ? { ...i, caption: v } : i)));
+    setZoom({ ...zoom, caption: v });
+  }
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("mood_photos").select("id,ref").eq("destination_id", destId).order("created_at", { ascending: false });
-    setItems((data as Mood[]) ?? []);
+    const q = (cols: string) => supabase.from("mood_photos").select(cols).eq("destination_id", destId).order("created_at", { ascending: false });
+    let { data, error } = await q("id,ref,caption");
+    if (error) ({ data } = await q("id,ref")); // colonne « caption » pas encore créée : on affiche quand même les photos
+    setItems((data as unknown as Mood[]) ?? []);
   }, [destId]);
   useEffect(() => { load(); }, [load]);
 
@@ -53,15 +66,23 @@ export function MoodBoard({ destId }: { destId: string }) {
       {items && items.length > 0 && (
         <div className={`mood mood-n${Math.min(items.length, 3)}`}>
           {items.map((m) => (
-            <button key={m.id} className="mood-item" onClick={() => setZoom(m)}><Photo src={m.ref} /></button>
+            <button key={m.id} className="mood-item" onClick={() => open(m)}>
+              <Photo src={m.ref} />
+              {m.caption && <span className="mood-cap">{m.caption}</span>}
+            </button>
           ))}
         </div>
       )}
       {zoom && (
-        <div className="mood-zoom" onClick={() => setZoom(null)}>
+        <div className="mood-zoom" onClick={() => { saveCaption(); setZoom(null); }}>
           <Photo src={zoom.ref} />
+          <div className="mood-legend" onClick={(e) => e.stopPropagation()}>
+            <textarea rows={2} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={saveCaption}
+              placeholder="Légende : lieu, idée que la photo vous a donnée…" />
+            {capErr && <small>Légende non enregistrée : lancez d'abord le fichier SQL dans Supabase.</small>}
+          </div>
           <div className="mood-zoom-bar" onClick={(e) => e.stopPropagation()}>
-            <button className="btn ghost" onClick={() => setZoom(null)}>Fermer</button>
+            <button className="btn ghost" onClick={() => { saveCaption(); setZoom(null); }}>Fermer</button>
             <button className="btn danger-btn" onClick={() => remove(zoom)}><Icon name="trash" size={16} /> Retirer</button>
           </div>
         </div>

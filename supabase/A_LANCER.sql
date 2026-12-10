@@ -62,3 +62,6 @@ grant select, insert, update, delete on public.departements to authenticated;
 -- ═════ 4. Notes des blocs (20261208400000_blocs_notes.sql) ═════
 -- Notes / description de chaque bloc (l'idée, l'ambiance, le fil conducteur). Ajoute seulement une colonne.
 alter table public.blocs add column if not exists notes text;
+
+-- Mood board : légende sur chaque photo
+alter table public.mood_photos add column if not exists caption text;

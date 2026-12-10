@@ -707,3 +707,14 @@ label.hero-btn { cursor: pointer; }
 .home-une { position: relative; z-index: 1; }
 .home-hello .hand { color: #8A6A55; }
 .carnet-card .carnet-n { color: var(--ink); opacity: 1; }
+/* Mood board : légende sous la photo agrandie */
+.mood-zoom { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.mood-zoom > img, .mood-zoom > .feed-empty { flex: 0 1 auto; min-height: 0; max-height: calc(100% - 110px); }
+.mood-legend { width: min(100%, 520px); display: grid; gap: 6px; }
+.mood-legend textarea { width: 100%; box-sizing: border-box; border: 1px solid rgba(255,251,248,.35); border-radius: 14px; background: rgba(255,251,248,.12); color: var(--paper);
+  padding: 10px 14px; font-family: var(--serif); font-style: italic; font-size: 17px; line-height: 1.35; resize: none; outline: none; }
+.mood-legend textarea::placeholder { color: rgba(247,239,234,.6); }
+.mood-legend small { color: #F3C9C9; font-size: 12px; }
+.mood-item { position: relative; }
+.mood-cap { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 4px 8px; border-radius: 10px; background: rgba(255,251,248,.7); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  color: var(--ink); font-family: var(--serif); font-style: italic; font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
