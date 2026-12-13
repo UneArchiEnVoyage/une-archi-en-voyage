@@ -6,6 +6,7 @@ import { savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
 import { MoodBoard } from "./MoodBoard";
+import { Vrac } from "./Vrac";
 
 interface Props {
   destinations: Destination[];
@@ -263,6 +264,8 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         )}
         {!current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Créer le premier bloc</button>}
         {!showChips && current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Ajouter un bloc à {d.name}</button>}
+
+        <Vrac destId={d.id} posts={posts} blocs={ordered} onOpenPost={onOpenPost} />
 
         <MoodBoard destId={d.id} />
 
