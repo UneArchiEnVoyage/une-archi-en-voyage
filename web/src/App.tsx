@@ -101,6 +101,9 @@ export default function App() {
         {!studio.missingTables && studio.missingBlocs && studio.ready && !PLACE_TABS.includes(tab) && tab !== "reglages" && (
           <p className="notice error setup-note">Les blocs de 9 ne sont pas encore activés : lancez le fichier « blocs » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
         )}
+        {["feed", "destinations", "calendrier", "idees", "liste"].includes(tab) && (
+          <div className="page-menu"><button className="home-icon menu" onClick={() => setMenu(true)} aria-label="Ouvrir le menu"><span /><span /></button></div>
+        )}
         {tab === "accueil" && <Home destinations={studio.destinations} posts={studio.posts} blocs={studio.blocs}
           onOpenDest={(id) => { setOpenDest(id); setTab("destinations"); }} onAllDest={() => setTab("destinations")}
           onNewPost={() => setEditing({})} onSettings={() => setMenu(true)} />}
@@ -112,7 +115,7 @@ export default function App() {
         {tab === "calendrier" && <Calendar posts={studio.posts} destinations={studio.destinations} onOpen={setEditing} setPosts={studio.setPosts}
           onNew={(d) => { const at = new Date(d); at.setHours(18, 0, 0, 0); setEditing({ scheduled_at: at.toISOString() }); }} />}
         {tab === "idees" && <Ideas ideas={studio.ideas} destinations={studio.destinations} onMakePost={setEditing} />}
-        {tab === "carte" && <TravelMap destinations={studio.destinations} onBack={() => setTab("destinations")} onOpen={(id) => { setOpenDest(id); setTab("destinations"); }} />}
+        {tab === "carte" && <TravelMap destinations={studio.destinations} onMenu={() => setMenu(true)} onBack={() => setTab("destinations")} onOpen={(id) => { setOpenDest(id); setTab("destinations"); }} />}
         {tab === "liste" && <PlaceList places={visible} onSelect={select} />}
         {tab === "valider" && <button className="link-btn back-link page-back" onClick={() => setTab("carte")}><Icon name="back" size={16} /> Carte</button>}
         {tab === "valider" && <Inbox suggestions={suggestions} shares={shares} places={places} reload={reload} />}

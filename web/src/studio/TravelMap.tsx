@@ -136,7 +136,7 @@ type St = "fait" | "a_venir";
 const statusOf = (list: Destination[]): St | null =>
   list.some((d) => d.status === "termine") ? "fait" : list.length ? "a_venir" : null;
 
-export function TravelMap({ destinations, onBack, onOpen }: { destinations: Destination[]; onBack: () => void; onOpen: (id: string) => void }) {
+export function TravelMap({ destinations, onBack, onOpen, onMenu }: { destinations: Destination[]; onBack: () => void; onOpen: (id: string) => void; onMenu?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
@@ -304,7 +304,8 @@ export function TravelMap({ destinations, onBack, onOpen }: { destinations: Dest
       <div ref={box} className="map" />
       <div className="floating-top">
         <div className="travel-head">
-          <button className="round-btn" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>
+          {onMenu ? <button className="round-btn map-menu" onClick={onMenu} aria-label="Ouvrir le menu"><span /><span /></button>
+            : <button className="round-btn" onClick={onBack} aria-label="Retour"><Icon name="back" /></button>}
           <div>
             <b>Ma carte de voyages</b>
             <small>{done} pays visité{done > 1 ? "s" : ""} · {next} à venir{locating ? ` · repérage des lieux ${locating.done}/${locating.total}` : ""}</small>
