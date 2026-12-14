@@ -11,6 +11,7 @@ import { Itinerary, TripNotes } from "./Itinerary";
 import { Budget } from "./Budget";
 import { Reservations } from "./Reservations";
 import { OfflineTrip, useOfflineTrips } from "./OfflineTrip";
+import { PdfExport } from "./PdfExport";
 
 interface Props {
   destinations: Destination[];
@@ -253,6 +254,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
         {hasItin && <OfflineTrip d={d} />}
+        {hasItin && <PdfExport d={d} />}
         {!hasItin && cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
         {shownOrder.map((k, i) => (
