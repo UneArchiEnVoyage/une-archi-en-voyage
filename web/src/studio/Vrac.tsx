@@ -544,6 +544,26 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             )}
           </div>
 
+          {selMode && (
+            <div className="vrac-bar vrac-bar-top">
+              <button className="link-btn" onClick={() => setSel(sel.length >= allIds.length ? [] : allIds)}>{sel.length >= allIds.length && allIds.length ? "Aucune" : "Toutes"}</button>
+              {sel.length > 0 && <>
+                <button className="tri-ico vrac-del" aria-label="Mettre à la corbeille" onClick={removeSelected}><Icon name="trash" size={17} /></button>
+                <button className="tri-ico" aria-label="Point vert" onClick={() => trier(sel, { couleur_tri: "vert" })}><i className="tri-dot vert" /></button>
+                <button className="tri-ico" aria-label="Point orange" onClick={() => trier(sel, { couleur_tri: "orange" })}><i className="tri-dot orange" /></button>
+                <button className="tri-ico" aria-label="Point rouge" onClick={() => trier(sel, { couleur_tri: "rouge" })}><i className="tri-dot rouge" /></button>
+                <button className="tri-ico" aria-label="Retirer le point" onClick={() => trier(sel, { couleur_tri: null })}>○</button>
+                <button className="tri-ico" aria-label="Commentaire" onClick={() => { setComTexte((items ?? []).find((i) => i.id === sel[0])?.commentaire_tri ?? ""); setTriModal("commentaire"); }}>✎</button>
+                <button className="tri-ico" aria-label="Suggérer un carrousel" onClick={() => setTriModal("suggestion")}>→</button>
+                <button className="tri-ico" aria-label="Valider la suggestion" onClick={() => validerSuggestions(sel)}>✓</button>
+                <button className="link-btn" onClick={() => setMoveTo(true)}>Déplacer</button>
+                {sel.length > 1 && <button className="link-btn" onClick={regroup}>Regrouper</button>}
+                <button className="link-btn" onClick={() => setNewCar(true)}>Carrousel</button>
+                <button className="link-btn" onClick={openBatch}>Retoucher</button>
+              </>}
+            </div>
+          )}
+
           <div className="tri-filtres" role="group" aria-label="Filtrer par point de tri">
             <button className={filtre === "" ? "on" : ""} onClick={() => setFiltre("")}>Tout <small>{counts.tout}</small></button>
             <button className={`tri-p vert ${filtre === "vert" ? "on" : ""}`} onClick={() => setFiltre("vert")}><i /> {counts.vert}</button>
@@ -594,31 +614,12 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             );
           })}
 
-          {selMode && (
-            <div className="vrac-bar">
-              <button className="link-btn" onClick={() => setSel(sel.length >= allIds.length ? [] : allIds)}>{sel.length >= allIds.length && allIds.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
-              {sel.length > 0 && <>
-                <button className="link-btn" onClick={() => setMoveTo(true)}>Déplacer</button>
-                {sel.length > 1 && <button className="link-btn" onClick={regroup}>Regrouper</button>}
-                <button className="link-btn" onClick={() => setNewCar(true)}>Carrousel</button>
-                <button className="link-btn" onClick={openBatch}>Retoucher</button>
-                <button className="link-btn tri-link" onClick={() => trier(sel, { couleur_tri: "vert" })}><i className="tri-dot vert" /> Vert</button>
-                <button className="link-btn tri-link" onClick={() => trier(sel, { couleur_tri: "orange" })}><i className="tri-dot orange" /> Orange</button>
-                <button className="link-btn tri-link" onClick={() => trier(sel, { couleur_tri: "rouge" })}><i className="tri-dot rouge" /> Rouge</button>
-                <button className="link-btn" onClick={() => trier(sel, { couleur_tri: null })}>Sans point</button>
-                <button className="link-btn" onClick={() => { setComTexte((items ?? []).find((i) => i.id === sel[0])?.commentaire_tri ?? ""); setTriModal("commentaire"); }}>Commentaire</button>
-                <button className="link-btn" onClick={() => setTriModal("suggestion")}>Suggérer</button>
-                <button className="link-btn" onClick={() => validerSuggestions(sel)}>Valider suggestion</button>
-                <button className="link-btn vrac-del" onClick={removeSelected}><Icon name="trash" size={15} /></button>
-              </>}
-            </div>
-          )}
         </div>
       )}
 
       {triModal && (
         <div className="modal-backdrop" onClick={() => setTriModal(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className={`modal ${triModal === "suggestion" ? "tri-sheet" : ""}`} onClick={(e) => e.stopPropagation()}>
             {triModal === "commentaire" ? (
               <>
                 <h2>Commentaire</h2>
