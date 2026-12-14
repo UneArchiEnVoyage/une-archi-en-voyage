@@ -118,11 +118,10 @@ export function Itinerary({ d }: { d: Destination }) {
       const twin = pl.find((p) => norm(p.title) && norm(p.title) === norm(b.title) && (p.time ?? "") === (b.time ?? "") && !m.has(p.id));
       if (twin) { m.set(b.id, b.meteo ?? "tous"); m.set(twin.id, "hidden" as never); }
     }
-    // Sinon : choix manuel s'il existe ; « beau temps » / « alternative pluie » seulement si l'autre programme
-    // prévoit autre chose au même horaire ; tout le reste (arrivée à l'hôtel, déjeuner…) est « tous temps »
-    const clash = (x: Stop, others: Stop[]) => { const t = toMin(x.time); return t != null && others.some((o) => toMin(o.time) === t && norm(o.title) !== norm(x.title)); };
-    for (const b of be) if (!m.has(b.id)) m.set(b.id, b.meteo ?? (clash(b, pl) ? "beau" : "tous"));
-    for (const p of pl) if (!m.has(p.id)) m.set(p.id, p.meteo ?? (clash(p, be) ? "pluie" : "tous"));
+    // Sinon : une activité saisie seulement dans le programme « beau temps » est « Beau temps », et une
+    // activité seulement dans « pluie » est « Pluie » ; le choix manuel dans la fiche reste prioritaire
+    for (const b of be) if (!m.has(b.id)) m.set(b.id, b.meteo ?? "beau");
+    for (const p of pl) if (!m.has(p.id)) m.set(p.id, p.meteo ?? "pluie");
     return m;
   }, [stops, day]);
   const list = useMemo(() => {
