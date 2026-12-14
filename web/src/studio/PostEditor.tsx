@@ -235,6 +235,34 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
  * Publication semi-automatique : copie la légende puis ouvre le menu Partager de l'iPhone
  * avec les photos d'origine du post. Rien n'est envoyé en ligne : l'iPhone les passe directement à Instagram.
  */
+/**
+ * Copie prête pour Instagram : 1080 px de large (la taille qu'Instagram affiche), couleurs standard (sRGB),
+ * JPEG haute qualité. Rien n'est recadré. Une photo déjà plus petite est envoyée telle quelle.
+ * Réduction par paliers successifs : plus net qu'un seul redimensionnement.
+ */
+export async function forInstagram(file: File): Promise<File> {
+  const W = 1080;
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" } as ImageBitmapOptions);
+  if (bmp.width <= W) return file;
+  let src: CanvasImageSource = bmp, w = bmp.width, h = bmp.height;
+  const target = { w: W, h: Math.round((bmp.height * W) / bmp.width) };
+  while (w / 2 >= target.w) {
+    const c = document.createElement("canvas");
+    c.width = Math.round(w / 2); c.height = Math.round(h / 2);
+    const x = c.getContext("2d")!; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+    x.drawImage(src, 0, 0, c.width, c.height);
+    src = c; w = c.width; h = c.height;
+  }
+  const out = document.createElement("canvas");
+  out.width = target.w; out.height = target.h;
+  const ctx = out.getContext("2d", { colorSpace: "srgb" } as CanvasRenderingContext2DSettings)!;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, target.w, target.h);
+  const blob = await new Promise<Blob | null>((r) => out.toBlob(r, "image/jpeg", 0.95));
+  if (!blob) return file;
+  return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+}
+
 function PublishBox({ photos, caption, onPublished }: { photos: string[]; caption: string; onPublished: () => void }) {
   const [files, setFiles] = useState<File[] | null>(null);
   const [missing, setMissing] = useState(0);
@@ -245,7 +273,10 @@ function PublishBox({ photos, caption, onPublished }: { photos: string[]; captio
   useEffect(() => {
     let alive = true;
     setFiles(null);
-    Promise.all(photos.map((p, i) => photoFile(p, `photo-${String(i + 1).padStart(2, "0")}`))).then((list) => {
+    Promise.all(photos.map(async (p, i) => {
+      const f = await photoFile(p, `photo-${String(i + 1).padStart(2, "0")}`);
+      return f ? await forInstagram(f).catch(() => f) : null;
+    })).then((list) => {
       if (!alive) return;
       setMissing(list.filter((f) => !f).length);
       setFiles(list.filter((f): f is File => !!f));
