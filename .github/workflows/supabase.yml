@@ -93,4 +93,21 @@ jobs:
           done
           L=$(call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lister","arguments":{"rubrique":"itineraire","limite":1}}}')
           echo "$L" | jq -e '.result.isError == false' >/dev/null || { echo "::error::lister a échoué : $L"; exit 1; }
-          echo "✓ Le connecteur est en ligne et voit toute l'appli."
+          # Essai complet sur un élément de test (supprimé à la fin, corbeille comprise)
+          tool() { call "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
+          ok() { echo "$2" | jq -e '.result.isError == false' >/dev/null || { echo "::error::$1 a échoué : $2"; exit 1; }; echo "  ✓ $1"; }
+          C=$(tool creer '{"rubrique":"idees","valeurs":{"text":"[test automatique du connecteur]"}}'); ok creer "$C"
+          ID=$(echo "$C" | jq -r '.result.structuredContent.elements[0].id')
+          ok lire "$(tool lire "{\"rubrique\":\"idees\",\"id\":\"$ID\"}")"
+          ok modifier "$(tool modifier "{\"rubrique\":\"idees\",\"id\":\"$ID\",\"valeurs\":{\"text\":\"[test automatique du connecteur] modifié\"}}")"
+          R=$(tool supprimer "{\"rubrique\":\"idees\",\"id\":\"$ID\",\"confirmation\":\"non\"}")
+          echo "$R" | jq -e '.result.isError == true' >/dev/null || { echo "::error::La suppression sans confirmation n'a pas été bloquée."; exit 1; }; echo "  ✓ suppression sans confirmation bloquée"
+          S=$(tool supprimer "{\"rubrique\":\"idees\",\"id\":\"$ID\",\"confirmation\":\"SUPPRIMER\"}"); ok supprimer "$S"
+          LOT=$(echo "$S" | jq -r '.result.structuredContent.corbeille_lot')
+          ok corbeille "$(tool corbeille '{}')"
+          ok restaurer "$(tool restaurer "{\"lot\":\"$LOT\"}")"
+          S2=$(tool supprimer "{\"rubrique\":\"idees\",\"id\":\"$ID\",\"confirmation\":\"SUPPRIMER\"}"); ok "suppression finale" "$S2"
+          LOT2=$(echo "$S2" | jq -r '.result.structuredContent.corbeille_lot')
+          curl -s -X DELETE "$URL/rest/v1/mcp_trash?lot=eq.$LOT2" -H "apikey: $SRK" -H "Authorization: Bearer $SRK" >/dev/null
+          ok exporter "$(tool exporter '{"rubrique":"destinations"}')"
+          echo "✓ Le connecteur est en ligne, voit toute l'appli et toutes les commandes fonctionnent."
