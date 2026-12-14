@@ -19,7 +19,7 @@ Le connecteur (`supabase/functions/bcp/`) est **générique et auto-découvrant*
   clés étrangères déclarées (`references …`) pour que ChatGPT comprenne les liens, et `check (… in (…))` pour les valeurs possibles.
 - **Toute nouvelle table ou colonne** a un `comment on table/column` en français qui explique son rôle à ChatGPT.
 - **Les champs photo** s'appellent `photo`, `photos`, `cover_url`, `ref` ou `image(s)` (les photos privées ne sont jamais transmises).
-- **Exception validée par Maëlig (14 décembre 2026)** : la commande `voir_photos` transmet à ChatGPT des **miniatures** (≈ 400 px, fichier `<id>_t.jpg` dans l'espace privé) via des liens temporaires (10 min). Les originaux ne sont jamais transmis. Toute autre commande garde la règle ci-dessus.
+- **Exception validée par Maëlig (14 décembre 2026)** : la commande `voir_photos` montre à ChatGPT des **miniatures** (≈ 400 px, fichier `<id>_t.jpg` dans l'espace privé), jointes directement à la réponse, **sans lien** (rien à télécharger depuis ChatGPT). Les originaux ne sont jamais transmis. Toute autre commande garde la règle ci-dessus.
 - **Les champs secrets** (jetons, mots de passe, clés) contiennent `token`, `secret`, `password`, `api_key` dans leur nom
   ou leur table est ajoutée à `HIDDEN_TABLES` dans `generique.ts` : ils ne sont jamais exposés.
 - **Une action de l'interface qui n'est pas une simple écriture** (ex. « J'y suis allée » qui copie une étape, « Demain → »)
