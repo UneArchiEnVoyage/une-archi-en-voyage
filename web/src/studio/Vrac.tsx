@@ -3,7 +3,8 @@ import { supabase } from "../supabase";
 import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
-import { commitEdit, getClipboard, listPresets, loadSource, lookOf, PhotoEditor, type Adjust } from "./PhotoEditor";
+import { commitEdit, getClipboard, listPresets, loadBitmap, loadSource, lookOf, PhotoEditor, type Adjust } from "./PhotoEditor";
+import { autoLook } from "./autoRetouche";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
 import { useLongPressDrag } from "./useLongPressDrag";
@@ -163,7 +164,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   // Retouche groupée : un preset ou les réglages copiés, appliqués à toutes les photos sélectionnées
   const [batch, setBatch] = useState<{ presets: { id: string; name: string; settings: Partial<Adjust> }[]; running: number | null } | null>(null);
   async function openBatch() { setBatch({ presets: await listPresets(), running: null }); }
-  async function runBatch(look: Partial<Adjust>) {
+  async function runBatch(look: Partial<Adjust> | "auto") {
     const list = sorted.filter((v) => sel.includes(v.id));
     for (let i = 0; i < list.length; i++) {
       setBatch((b) => (b ? { ...b, running: i } : b));
@@ -171,7 +172,8 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
       try {
         const src = await loadSource(v.ref);
         if (!src) continue;
-        const ref = await commitEdit(v.ref, src.blob, src.edit, { ...src.settings, ...lookOf(look) });
+        const l = look === "auto" ? autoLook(await loadBitmap(src.blob, 600)) : look;
+        const ref = await commitEdit(v.ref, src.blob, src.edit, { ...src.settings, ...lookOf(l) });
         afterRetouch(v, ref);
       } catch { /* photo suivante */ }
     }
@@ -306,9 +308,10 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             {batch.running !== null ? <p className="hint">Retouche en cours… {batch.running + 1} / {sel.length}</p> : <>
               <p className="hint">Les mêmes réglages de lumière et de couleur sont appliqués à chaque photo. Les originaux sont conservés.</p>
               <div className="vrac-dest">
+                <button className="btn ghost" onClick={() => runBatch("auto")}>✦ Retouche automatique<small>chaque photo est analysée séparément</small></button>
                 {getClipboard() && <button className="btn ghost" onClick={() => runBatch(getClipboard()!)}>Coller les réglages copiés<small>depuis la dernière photo copiée</small></button>}
                 {batch.presets.map((p) => <button key={p.id} className="btn ghost" onClick={() => runBatch(p.settings)}>{p.name}<small>preset</small></button>)}
-                {!getClipboard() && batch.presets.length === 0 && <p className="hint">Ouvrez d'abord une photo, réglez-la, puis « Copier les réglages » ou « Enregistrer en preset » (onglet Presets).</p>}
+                {!getClipboard() && batch.presets.length === 0 && <p className="hint">Pour un preset : ouvrez d'abord une photo, réglez-la, puis « Copier les réglages » ou « Enregistrer en preset » (onglet Presets).</p>}
               </div>
               <div className="actions"><span className="grow" /><button className="btn ghost" onClick={() => setBatch(null)}>Annuler</button></div>
             </>}

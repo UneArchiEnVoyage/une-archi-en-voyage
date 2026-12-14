@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { supabase } from "../supabase";
 import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
 import { editOf, replaceRefEverywhere, type EditRow } from "./photoRefs";
+import { autoLook, parseLightroom } from "./autoRetouche";
 
 /*
  * Atelier de retouche intégré, NON DESTRUCTIF.
@@ -245,6 +246,27 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     try { const ref = await restoreOriginal(source.edit); onDone?.(ref); onClose(); } catch { setErr("Impossible de restaurer pour le moment."); }
     setSaving(false);
   }
+  function auto() { if (bmp) { setA({ ...a, ...autoLook(bmp) }); setNote("Retouche automatique appliquée : ajustez ensuite les curseurs si besoin (↶ pour annuler)."); } }
+  async function importLr(files: FileList | null) {
+    if (!files?.length) return;
+    const done: string[] = [], skipped: string[] = [], ign = new Set<string>();
+    let pos = presets.length;
+    for (const f of Array.from(files)) {
+      const buf = await f.arrayBuffer();
+      const text = new TextDecoder("latin1").decode(buf);
+      const p = parseLightroom(text, f.name);
+      if (!p) { skipped.push(f.name); continue; }
+      p.ignored.forEach((x) => ign.add(x));
+      await supabase.from("photo_presets").insert({ name: p.name, settings: p.settings, position: ++pos });
+      done.push(p.name);
+    }
+    setPresets(await listPresets());
+    setNote([
+      done.length ? `${done.length} preset${done.length > 1 ? "s" : ""} Lightroom importé${done.length > 1 ? "s" : ""} : ${done.join(", ")}.` : "",
+      ign.size ? `Non repris (pas encore dans l'appli) : ${[...ign].join(", ")}.` : "",
+      skipped.length ? `Fichiers non reconnus : ${skipped.join(", ")}.` : "",
+    ].filter(Boolean).join(" "));
+  }
   async function savePreset() {
     const name = prompt("Nom du preset", "Mon réglage");
     if (!name?.trim()) return;
@@ -286,6 +308,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
       </div>
       <div className="pe-panel">
         <div className="pe-tabs">
+          <button className="pe-auto" onClick={auto} disabled={!bmp}>✦ Auto</button>
           {GROUPS.map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
           <button className={tab === "crop" ? "on" : ""} onClick={() => setTab("crop")}>Recadrer</button>
           <button className={tab === "presets" ? "on" : ""} onClick={() => setTab("presets")}>Presets</button>
@@ -318,6 +341,9 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               <button className="btn ghost small" onClick={() => { setClipboard(lookOf(a)); setNote("Réglages copiés : collez-les sur une autre photo."); }}>Copier les réglages</button>
               <button className="btn ghost small" disabled={!getClipboard()} onClick={() => { const c = getClipboard(); if (c) setA({ ...a, ...c }); }}>Coller</button>
               <button className="btn ghost small" onClick={savePreset}>+ Enregistrer en preset</button>
+              <label className="btn ghost small">Importer de Lightroom
+                <input type="file" multiple accept=".xmp,.dng,.lrtemplate,application/rdf+xml,image/x-adobe-dng" hidden onChange={(e) => { importLr(e.target.files); e.target.value = ""; }} />
+              </label>
             </div>
             <div className="pe-preset-list">
               {presets.length === 0 && <p className="pe-small">Aucun preset pour l'instant : réglez une photo, puis « Enregistrer en preset ».</p>}

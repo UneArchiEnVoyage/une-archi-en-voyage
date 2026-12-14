@@ -1131,3 +1131,5 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-preset .x { padding: 7px 10px; color: #b9a39c; border-left: 1px solid #4a3034; }
 .pe-foot { gap: 18px; }
 .pe-panel { max-height: 46vh; overflow-y: auto; }
+.pe-tabs .pe-auto { background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; font-weight: 600; }
+.pe-row label.btn { cursor: pointer; }
