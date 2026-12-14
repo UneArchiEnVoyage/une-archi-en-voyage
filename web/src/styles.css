@@ -1175,3 +1175,4 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-hsl { display: flex; justify-content: center; gap: 10px; padding: 4px 0; }
 .pe-hsl button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
 .pe-hsl button.on { border-color: #F7EFEA; transform: scale(1.12); }
+.pe-erase { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }

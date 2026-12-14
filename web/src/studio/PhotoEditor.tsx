@@ -4,6 +4,7 @@ import { supabase } from "../supabase";
 import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
 import { editOf, replaceRefEverywhere, type EditRow } from "./photoRefs";
 import { autoLook, parseLightroom } from "./autoRetouche";
+import { applyErase, paintMask, type Erase } from "./gomme";
 import { calibMatrix, curveLut, emptyHsl, gradeVec, hasCurves, HSL_CENTERS, HSL_COLORS, type Calib, type Curves, type Grade, type Hsl } from "./colorTools";
 
 /*
@@ -20,6 +21,7 @@ export type Adjust = {
   saturation: number; vibrance: number; temperature: number; tint: number; sharpness: number;
   vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "1:1" | "16:9" | "9:16"; crop: Crop;
   curve?: Curves; hsl?: Hsl; grade?: Grade; calib?: Calib;
+  erase?: Erase; // gomme : propre à chaque photo, jamais copiée par un preset
 };
 export const ZERO: Adjust = {
   exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 0, vibrance: 0, temperature: 0, tint: 0, sharpness: 0,
@@ -203,7 +205,7 @@ export async function loadBitmap(blob: Blob, max: number): Promise<ImageBitmap> 
 
 /** Calcule la photo retouchée en haute définition (3000 px max, qualité Instagram) à partir de l'original. */
 export async function renderFile(original: Blob, a: Adjust): Promise<File> {
-  const big = await loadBitmap(original, 3000);
+  const big = await applyErase(await loadBitmap(original, 3000), a.erase);
   const c = document.createElement("canvas");
   const oa = outAspect(big, a);
   const longSide = Math.max(big.width, big.height) * Math.max(a.crop.w, a.crop.h);
@@ -271,6 +273,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [presets, setPresets] = useState<Preset[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [hslSel, setHslSel] = useState(0);
+  const [brush, setBrush] = useState(0.025);
 
   const setA = (n: Adjust) => { setHistory((h) => [...h.slice(-40), a]); setA0(n); };
   const undo = () => { const p = history.at(-1); if (p) { setA0(p); setHistory((h) => h.slice(0, -1)); } };
@@ -285,19 +288,30 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     listPresets().then(setPresets);
   }, [src]);
 
-  const cropping = tab === "crop";
+  const cropping = tab === "crop", erasing = tab === "gomme";
+  // Gomme : la photo d'origine avec les zones effacées, recalculée après chaque trait
+  const [erased, setErased] = useState<ImageBitmap | null>(null);
+  const eraseKey = JSON.stringify(a.erase ?? []);
+  useEffect(() => {
+    if (!bmp) return;
+    let alive = true;
+    applyErase(bmp, a.erase).then((b) => { if (alive) setErased(b); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [bmp, eraseKey]);
   useEffect(() => {
     const c = canvas.current;
     if (!c || !bmp) return;
-    const shown = compare ? withDefaults({ crop: a.crop, rot90: a.rot90, ratio: a.ratio }) : a;
-    const oa = cropping ? srcAspectOf(bmp, shown) : outAspect(bmp, shown);
+    const base = compare ? bmp : erased ?? bmp;
+    // Pendant la gomme, on montre la photo entière et droite : le pinceau suit exactement la photo d'origine
+    const shown = compare ? withDefaults({ crop: a.crop, rot90: a.rot90, ratio: a.ratio }) : erasing ? { ...a, vertical: 0, horizontal: 0, rotate: 0, rot90: 0 } : a;
+    const oa = erasing ? bmp.width / bmp.height : cropping ? srcAspectOf(bmp, shown) : outAspect(bmp, shown);
     const W = Math.min(1400, Math.max(bmp.width, bmp.height));
     if (oa >= 1) { c.width = W; c.height = Math.round(W / oa); } else { c.height = W; c.width = Math.round(W * oa); }
-    try { render(c, bmp, shown, cropping); } catch { setErr("La retouche n'est pas disponible sur cet appareil."); }
+    try { render(c, base, shown, cropping || erasing); } catch { setErr("La retouche n'est pas disponible sur cet appareil."); }
     // Taille affichée : la plus grande qui tient dans la zone (le cadre de recadrage suit exactement la photo)
     const el = stage.current;
     if (el) { const W2 = el.clientWidth - 24, H2 = el.clientHeight - 34; const k = Math.min(W2 / oa, H2); setFit({ w: Math.round(k * oa), h: Math.round(k) }); }
-  }, [bmp, a, compare, cropping]);
+  }, [bmp, erased, a, compare, cropping, erasing]);
 
   async function save() {
     if (!source) return;
@@ -363,20 +377,22 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         </div>
         <button className="btn primary small" onClick={save} disabled={!bmp || saving || !changed}>{saving ? "…" : "Enregistrer"}</button>
       </div>
-      <div ref={stage} className="pe-stage" onPointerDown={() => !cropping && setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
+      <div ref={stage} className="pe-stage" onPointerDown={() => !cropping && !erasing && setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
         {err ? <p className="pe-err">{err}</p> : bmp ? (
           <div className="pe-frame" style={fit ? { width: fit.w, height: fit.h } : undefined}>
             <canvas ref={canvas} />
+            {erasing && <EraseBox brush={brush} onStroke={(st) => setA({ ...a, erase: [...(a.erase ?? []), st] })} />}
             {cropping && <CropBox a={a} va={srcAspectOf(bmp, a)} onChange={(crop) => setA0({ ...a, crop })} onStart={() => setHistory((h) => [...h.slice(-40), a])} />}
           </div>
         ) : <span className="spinner" />}
-        {bmp && !cropping && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
+        {bmp && !cropping && !erasing && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
       </div>
       <div className="pe-panel">
         <div className="pe-tabs">
           <button className="pe-auto" onClick={auto} disabled={!bmp}>✦ Auto</button>
           {GROUPS.map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
           <button className={tab === "hsl" ? "on" : ""} onClick={() => setTab("hsl")}>TSL</button>
+          <button className={tab === "gomme" ? "on" : ""} onClick={() => setTab("gomme")}>Gomme</button>
           <button className={tab === "crop" ? "on" : ""} onClick={() => setTab("crop")}>Recadrer</button>
           <button className={tab === "presets" ? "on" : ""} onClick={() => setTab("presets")}>Presets</button>
         </div>
@@ -410,6 +426,16 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             </>
           );
         })()}
+        {tab === "gomme" && (
+          <>
+            <label className="pe-slider">
+              <span>Taille du pinceau<i>{Math.round(brush * 1000)}</i></span>
+              <input type="range" min={5} max={90} value={Math.round(brush * 1000)} onChange={(e) => setBrush(Number(e.target.value) / 1000)} />
+            </label>
+            <p className="pe-small">Peignez sur ce qu'il faut effacer (fil, tache, passant au loin) : il est remplacé par ce qui l'entoure. ↶ annule le dernier trait.</p>
+            {!!a.erase?.length && <div className="pe-row"><button className="btn ghost small" onClick={() => setA({ ...a, erase: [] })}>Retirer tous les effacements ({a.erase.length})</button></div>}
+          </>
+        )}
         {tab === "crop" && (
           <>
             <div className="pe-formats">
@@ -460,6 +486,25 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Pinceau de la gomme : on peint sur la photo, le trait s'efface une fois le doigt levé. */
+function EraseBox({ brush, onStroke }: { brush: number; onStroke: (e: { s: { x: number; y: number }[]; r: number }) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const pts = useRef<{ x: number; y: number }[] | null>(null);
+  const pos = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+  const draw = () => {
+    const c = ref.current; if (!c || !pts.current) return;
+    const r = c.getBoundingClientRect(); c.width = r.width; c.height = r.height;
+    const x = c.getContext("2d")!; x.clearRect(0, 0, c.width, c.height);
+    paintMask(x, [{ s: pts.current, r: brush }], c.width, c.height, "rgba(214, 69, 80, .55)");
+  };
+  return (
+    <canvas ref={ref} className="pe-erase"
+      onPointerDown={(e) => { e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); pts.current = [pos(e)]; draw(); }}
+      onPointerMove={(e) => { if (!pts.current) return; pts.current.push(pos(e)); draw(); }}
+      onPointerUp={() => { const s = pts.current; pts.current = null; const c = ref.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); if (s?.length) onStroke({ s: s.map((p) => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4) })), r: brush }); }} />
   );
 }
 
