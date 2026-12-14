@@ -1,0 +1,6 @@
+# Projet Supabase d'Une archi en voyage (utilisé par la mise en ligne automatique)
+project_id = "gqvlkkwcdnzqqhhnznnx"
+
+[functions.bcp]
+# ChatGPT et Claude n'envoient pas de jeton Supabase : l'accès est protégé par la clé personnelle dans l'adresse.
+verify_jwt = false

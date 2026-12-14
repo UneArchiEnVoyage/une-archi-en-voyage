@@ -21,6 +21,7 @@ Tout fonctionne sur des offres gratuites, sans carte bancaire.
 
 - Variables : `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publiques par conception)
 - Secrets : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`
+- Secrets pour la mise en ligne automatique de la base et du connecteur ChatGPT : `SUPABASE_DB_URL` (Supabase → Connect → Session pooler, avec le mot de passe de la base), `SUPABASE_ACCESS_TOKEN` (supabase.com → Account → Access Tokens)
 
 **Supabase → Edge Functions → share → Secrets**
 

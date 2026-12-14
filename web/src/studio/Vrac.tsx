@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
+import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
@@ -30,6 +31,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     setMissing(Boolean(error));
     setItems((data as V[]) ?? []);
   }, [destId]);
+  useTableChange(["vrac_photos"], load);
   useEffect(() => { load(); setSel([]); setUndo(null); }, [load]);
 
   // Posts du feed de la destination, dans l'ordre des blocs (n°1 → n°9), puis ceux « à ranger »

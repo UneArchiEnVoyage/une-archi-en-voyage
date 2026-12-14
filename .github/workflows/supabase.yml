@@ -1,0 +1,96 @@
+name: Base de données et connecteur ChatGPT
+
+# À chaque évolution de la base ou du connecteur :
+#  1. applique les nouvelles migrations (une seule fois chacune, dans l'ordre) ;
+#  2. met en ligne le connecteur MCP (fonction « bcp ») ;
+#  3. vérifie que ChatGPT voit bien toutes les rubriques et toutes les commandes.
+# Secrets nécessaires : SUPABASE_DB_URL (Session pooler), SUPABASE_ACCESS_TOKEN,
+# et pour la vérification SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (déjà présents).
+
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/supabase.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: supabase
+  cancel-in-progress: false
+
+jobs:
+  base:
+    name: Appliquer les migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DB: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier le réglage
+        run: |
+          if [ -z "$DB" ]; then echo "::error::Secret SUPABASE_DB_URL manquant (Supabase → Connect → Session pooler)."; exit 1; fi
+      - name: Appliquer les migrations nouvelles
+        run: |
+          psql "$DB" -v ON_ERROR_STOP=1 -q -c "create table if not exists public.mcp_migrations (name text primary key, applied_at timestamptz not null default now()); alter table public.mcp_migrations enable row level security;"
+          # Migrations appliquées à la main avant l'automatisation : marquées comme faites
+          while read -r n; do
+            [ -n "$n" ] && psql "$DB" -q -c "insert into public.mcp_migrations (name) values ('$n') on conflict do nothing"
+          done < supabase/migrations/DEJA_APPLIQUEES.txt
+          for f in $(ls supabase/migrations/*.sql | sort); do
+            n=$(basename "$f")
+            if [ "$(psql "$DB" -At -c "select 1 from public.mcp_migrations where name = '$n'")" != "1" ]; then
+              echo "→ $n"
+              psql "$DB" -v ON_ERROR_STOP=1 --single-transaction -f "$f"
+              psql "$DB" -q -c "insert into public.mcp_migrations (name) values ('$n')"
+            fi
+          done
+          # La base a changé : l'API la relit tout de suite
+          psql "$DB" -q -c "notify pgrst, 'reload schema'"
+
+  connecteur:
+    name: Mettre en ligne le connecteur
+    needs: base
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Déployer la fonction bcp
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::error::Secret SUPABASE_ACCESS_TOKEN manquant (supabase.com → Account → Access Tokens)."; exit 1; fi
+          supabase functions deploy bcp --project-ref gqvlkkwcdnzqqhhnznnx --no-verify-jwt --use-api
+
+  verification:
+    name: Vérifier ce que voit ChatGPT
+    needs: connecteur
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: ${{ secrets.SUPABASE_URL }}
+      SRK: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Interroger le connecteur comme ChatGPT
+        run: |
+          KEY=$(curl -s "$URL/rest/v1/share_tokens?select=token&limit=1" -H "apikey: $SRK" -H "Authorization: Bearer $SRK" | jq -r '.[0].token')
+          if [ -z "$KEY" ] || [ "$KEY" = "null" ]; then echo "::error::Aucune clé de connecteur trouvée."; exit 1; fi
+          call() { curl -s -X POST "$URL/functions/v1/bcp?cle=$KEY" -H 'content-type: application/json' -d "$1"; }
+          sleep 5
+          TOOLS=$(call '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -r '.result.tools[].name')
+          echo "Commandes vues par ChatGPT :"; echo "$TOOLS" | sed 's/^/  - /'
+          for t in decouvrir lister lire creer modifier supprimer corbeille restaurer reordonner exporter importer; do
+            echo "$TOOLS" | grep -qx "$t" || { echo "::error::Commande « $t » absente."; exit 1; }
+          done
+          D=$(call '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"decouvrir","arguments":{}}}')
+          echo "$D" | jq -e '.result.isError == false' >/dev/null || { echo "::error::decouvrir a échoué : $D"; exit 1; }
+          echo "Rubriques découvertes :"; echo "$D" | jq -r '.result.structuredContent.rubriques[].rubrique' | sed 's/^/  - /'
+          # Chaque table de l'appli doit être découverte
+          for r in destinations posts blocs itineraire a_trier mood_board idees collaborations lieux; do
+            echo "$D" | jq -e --arg r "$r" '.result.structuredContent.rubriques | map(.rubrique) | index($r)' >/dev/null || { echo "::error::Rubrique « $r » invisible pour ChatGPT."; exit 1; }
+          done
+          L=$(call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lister","arguments":{"rubrique":"itineraire","limite":1}}}')
+          echo "$L" | jq -e '.result.isError == false' >/dev/null || { echo "::error::lister a échoué : $L"; exit 1; }
+          echo "✓ Le connecteur est en ligne et voit toute l'appli."

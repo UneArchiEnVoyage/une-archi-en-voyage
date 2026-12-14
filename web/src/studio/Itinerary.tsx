@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { supabase } from "../supabase";
+import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { STYLE, warmStyle } from "../components/MapView";
 import { savePhoto } from "./localPhotos";
@@ -64,6 +65,7 @@ export function Itinerary({ d }: { d: Destination }) {
     setMissing(Boolean(error));
     setStops((data as Stop[]) ?? []);
   }, [d.id]);
+  useTableChange(["itinerary_stops"], load);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setUndoMove(null); }, [day, plan]);
   useEffect(() => { setTitles(d.day_titles ?? {}); }, [d.day_titles]);

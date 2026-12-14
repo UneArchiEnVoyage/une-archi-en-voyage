@@ -63,6 +63,11 @@ export function useStudio(userId: string | undefined) {
         .on("postgres_changes", { event: "UPDATE", schema: "public", table, filter: `user_id=eq.${userId}` }, reload)
         .on("postgres_changes", { event: "DELETE", schema: "public", table }, reload);
     }
+    // Toutes les autres rubriques (itinéraire, à trier, mood board… et celles ajoutées plus tard) :
+    // chaque changement, fait ici, sur un autre appareil ou par ChatGPT, est signalé aux écrans ouverts.
+    ch.on("postgres_changes", { event: "*", schema: "public" }, (p) => {
+      window.dispatchEvent(new CustomEvent("studio-change", { detail: (p as { table?: string }).table }));
+    });
     ch.subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [userId, reload]);
@@ -70,3 +75,17 @@ export function useStudio(userId: string | undefined) {
   return { destinations, posts, ideas, collabs, blocs, ready, missingTables, missingBlocs, reload, setPosts, setBlocs };
 }
 
+
+/** Recharge un écran quand une de ses tables change (sur n'importe quel appareil ou via ChatGPT). */
+export function useTableChange(tables: string[], cb: () => void) {
+  const key = tables.join(",");
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const h = (e: Event) => {
+      if (!key.split(",").includes(String((e as CustomEvent).detail))) return;
+      clearTimeout(t); t = setTimeout(cb, 300);
+    };
+    window.addEventListener("studio-change", h);
+    return () => { clearTimeout(t); window.removeEventListener("studio-change", h); };
+  }, [key, cb]);
+}

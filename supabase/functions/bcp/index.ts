@@ -7,6 +7,7 @@
 // À déployer avec « Verify JWT » désactivé (ChatGPT et Claude n'envoient pas de jeton Supabase).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { makeGeneric } from "./generique.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -556,10 +557,20 @@ const tools: Tool[] = [
   })),
 ];
 
+// Commandes génériques : couvrent toute l'appli, y compris les rubriques et champs ajoutés plus tard.
+tools.push(...makeGeneric(db));
+
 const INSTRUCTIONS =
   "Studio Instagram de Maëlig (@unearchienvoyage, architecte d'intérieur, voyage et architecture). " +
   "Les posts sont rangés par destination (bloc éditorial), avec une rubrique et un format. " +
-  "Avancement : a_preparer, en_creation, pret, publie. Les dates sont à l'heure de Paris.";
+  "Avancement : idee, a_preparer, en_creation, pret, programme, publie. Les dates sont à l'heure de Paris. " +
+  "ACCÈS COMPLET ET ÉVOLUTIF : l'appli contient plus que les posts (itinéraire jour par jour beau temps / pluie / réel, " +
+  "infos pratiques, rubrique « à trier », mood board, idées, collaborations, lieux, réglages…) et de nouvelles rubriques " +
+  "s'ajoutent régulièrement. En cas de doute, appeler d'abord « decouvrir » : la liste des rubriques et de leurs champs y est " +
+  "toujours à jour. Les commandes génériques (lister, lire, creer, modifier, supprimer, reordonner, exporter, importer, " +
+  "corbeille, restaurer) fonctionnent sur toutes les rubriques. Pour un itinéraire, créer des étapes dans la rubrique " +
+  "« itineraire » (une étape par lieu, avec jour, heure, plan beau/pluie, note et idée de prise de vue) plutôt que du texte dans les notes. " +
+  "Ne jamais supprimer sans l'accord explicite de Maëlig.";
 
 // ───────────── Protocole ─────────────
 
@@ -574,7 +585,7 @@ async function handle(msg: Rpc, uid: string) {
       return ok({
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "une-archi-en-voyage", title: "Une archi en voyage", version: "1.2.0" },
+        serverInfo: { name: "une-archi-en-voyage", title: "Une archi en voyage", version: "2.0.0" },
         instructions: INSTRUCTIONS,
       });
     }

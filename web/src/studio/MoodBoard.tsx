@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../supabase";
+import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
@@ -29,6 +30,7 @@ export function MoodBoard({ destId }: { destId: string }) {
     if (error) ({ data } = await q("id,ref")); // colonne « caption » pas encore créée : on affiche quand même les photos
     setItems((data as unknown as Mood[]) ?? []);
   }, [destId]);
+  useTableChange(["mood_photos"], load);
   useEffect(() => { load(); }, [load]);
 
   async function add(files: FileList | null) {
