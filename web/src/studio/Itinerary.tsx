@@ -110,7 +110,6 @@ export function Itinerary({ d }: { d: Destination }) {
   // (même nom et même horaire) dans les deux programmes n'apparaît qu'une fois, en « Tous temps »
   const scen = useMemo(() => {
     const m = new Map<string, "beau" | "pluie" | "tous">();
-    if (view !== "tout") return m;
     const day1 = (stops ?? []).filter((s) => s.day === day);
     const pl = day1.filter((s) => s.plan === "pluie");
     const be = day1.filter((s) => s.plan === "beau");
@@ -125,17 +124,24 @@ export function Itinerary({ d }: { d: Destination }) {
     for (const b of be) if (!m.has(b.id)) m.set(b.id, b.meteo ?? (clash(b, pl) ? "beau" : "tous"));
     for (const p of pl) if (!m.has(p.id)) m.set(p.id, p.meteo ?? (clash(p, be) ? "pluie" : "tous"));
     return m;
-  }, [stops, day, view]);
+  }, [stops, day]);
   const list = useMemo(() => {
     const day1 = (stops ?? []).filter((s) => s.day === day);
-    if (view !== "tout") return day1.filter((s) => s.plan === view).sort((a, b) => a.position - b.position);
-    // Une activité sans horaire se place après la précédente de son programme
+    if (view === "reel") return day1.filter((s) => s.plan === "reel").sort((a, b) => a.position - b.position);
+    // Beau temps / Pluie : le programme, plus les activités « tous temps » saisies dans l'autre programme
+    const other = view === "beau" ? "pluie" : "beau";
+    const mine = day1.filter((s) => s.plan === view);
+    const borrowed = view === "tout" ? [] : day1.filter((s) => s.plan === other && scen.get(s.id) === "tous"
+      && !mine.some((x) => norm(x.title) === norm(s.title) && (x.time ?? "") === (s.time ?? "")));
+    if (view !== "tout" && !borrowed.length) return day1.filter((s) => s.plan === view).sort((a, b) => a.position - b.position);
+    // Ordre des horaires ; une activité sans horaire se place après la précédente de son programme
     const keyed: { s: Stop; k: number }[] = [];
     for (const p of ["beau", "pluie"] as const) {
       let last = -1;
       day1.filter((s) => s.plan === p).sort((a, b) => a.position - b.position).forEach((s, i) => {
         const t = toMin(s.time); if (t != null) last = t;
-        if (scen.get(s.id) !== ("hidden" as never)) keyed.push({ s, k: (t ?? last) + i * 0.001 + (p === "pluie" ? 0.0005 : 0) });
+        const keep = view === "tout" ? scen.get(s.id) !== ("hidden" as never) : s.plan === view || borrowed.includes(s);
+        if (keep) keyed.push({ s, k: (t ?? last) + i * 0.001 + (p === "pluie" ? 0.0005 : 0) });
       });
     }
     return keyed.sort((a, b) => a.k - b.k).map((x) => x.s);
@@ -290,13 +296,13 @@ export function Itinerary({ d }: { d: Destination }) {
         ) : (
           <ol className="itin-list">
             {list.map((s, i) => (
-              <li key={s.id} id={`stop-${s.id}`} data-drop={`stop:${s.id}`} className={`${s.done ? "done" : ""} ${active === s.id ? "active" : ""} ${drag?.id === s.id ? "lifted" : ""} ${drag && drag.over === `stop:${s.id}` && drag.id !== s.id ? "over" : ""}`}>
+              <li key={s.id} id={`stop-${s.id}`} data-drop={view === "tout" || s.plan !== view ? undefined : `stop:${s.id}`} className={`${s.done ? "done" : ""} ${active === s.id ? "active" : ""} ${drag?.id === s.id ? "lifted" : ""} ${drag && drag.over === `stop:${s.id}` && drag.id !== s.id ? "over" : ""}`}>
                 {view === "tout" ? (() => { const sc = SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"]; return <span className={`itin-num itin-scen sc-${scen.get(s.id)}`} title={sc.label} aria-label={sc.label}><sc.I /></span>; })() : <span className="itin-num">{i + 1}</span>}
-                <div className="itin-body" {...(view === "tout" ? {} : handlers(s.id))} onClick={() => { if (!wasDrag()) setViewing(s); }}>
+                <div className="itin-body" {...(view === "tout" || s.plan !== view ? {} : handlers(s.id))} onClick={() => { if (!wasDrag()) setViewing(s); }}>
                   <div className="itin-text">
                     {(s.time || s.duration) && <span className="itin-time">{[s.time, s.duration && `${s.duration}`].filter(Boolean).join(" · ")}</span>}
                     <b>{s.title}</b>
-                    {view === "tout" && <span className={`itin-scen-l sc-${scen.get(s.id)}`}>{SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"].label}</span>}
+                    {(view === "tout" || (view !== "reel" && s.plan !== view)) && <span className={`itin-scen-l sc-${scen.get(s.id)}`}>{SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"].label}</span>}
                     {(s.category || s.price != null || (s.booking_status && s.booking_status !== "inutile")) && (
                       <span className="itin-meta">
                         {s.category && <i>{s.category}</i>}
