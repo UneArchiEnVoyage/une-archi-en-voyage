@@ -350,6 +350,12 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               {presets.map((p) => (
                 <span key={p.id} className="pe-preset">
                   <button onClick={() => setA({ ...a, ...lookOf(p.settings) })}>{p.name}</button>
+                  <button className="x" aria-label="Renommer le preset" title="Renommer" onClick={async () => {
+                    const name = prompt("Nouveau nom du preset", p.name);
+                    if (!name?.trim() || name.trim() === p.name) return;
+                    await supabase.from("photo_presets").update({ name: name.trim() }).eq("id", p.id);
+                    setPresets(await listPresets()); setNote(`Preset renommé « ${name.trim()} ».`);
+                  }}>✎</button>
                   <button className="x" aria-label="Supprimer le preset" onClick={async () => { if (confirm(`Supprimer le preset « ${p.name} » ?`)) { await supabase.from("photo_presets").delete().eq("id", p.id); setPresets(await listPresets()); } }}>×</button>
                 </span>
               ))}
