@@ -55,6 +55,20 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+type ImageBlock = { type: "image"; data: string; mimeType: string };
+
+/** Miniature d'une photo (≈ 400 px) prête à être jointe à la réponse. Jamais d'original, jamais de lien. */
+async function miniature(ref: unknown): Promise<{ bloc: ImageBlock | null; statut: string }> {
+  if (typeof ref !== "string" || !ref) return { bloc: null, statut: "pas de photo" };
+  if (/^https?:\/\//.test(ref)) return { bloc: null, statut: "image en ligne (adresse web), non montrée ici" };
+  if (!ref.startsWith("cloud:")) return { bloc: null, statut: "sur l'iPhone seulement, pas encore envoyée dans le cloud" };
+  const { data, error } = await db.storage.from("prive").download(ref.slice("cloud:".length).replace(/\.jpg$/, "_t.jpg"));
+  if (!data || error) return { bloc: null, statut: "pas encore de miniature : ouvrir l'appli sur l'iPhone une fois" };
+  return { bloc: { type: "image", data: toBase64(new Uint8Array(await data.arrayBuffer())), mimeType: "image/jpeg" }, statut: "miniature jointe" };
+}
+
+const MAX_IMAGES = 12;
+
 async function destinationId(uid: string, name: unknown): Promise<string | null | undefined> {
   const n = str(name);
   if (!n) return undefined;
@@ -549,30 +563,168 @@ const tools: Tool[] = [
     description: "Montre les photos d'À trier (ou d'une destination) : chaque miniature (≈ 400 px) est jointe directement à la réponse, pour être regardée. Aucun lien n'est donné, donc rien ne peut être téléchargé depuis ici. Les originaux restent privés et ne sont jamais donnés. Une photo seulement présente sur l'iPhone, pas encore envoyée dans le cloud, n'a pas de miniature : le statut l'indique.",
     inputSchema: obj({
       destination: { type: "string", description: "Nom de la destination (facultatif)" },
-      limite: { type: "integer", description: "Nombre de photos (5 par défaut, 10 au maximum)" },
+      classement: { type: "string", enum: ["non_classees", "toutes_a_trier"], description: "non_classees (défaut) = sans section ; toutes_a_trier = toutes les photos pas encore placées dans un carrousel" },
+      decalage: { type: "integer", description: "Nombre de photos à sauter (0 par défaut) : pour voir le lot suivant" },
+      limite: { type: "integer", description: "Nombre de photos par lot (5 par défaut, 10 au maximum)" },
     }),
     async run(uid, a) {
       const destId = await destinationId(uid, a.destination);
-      let q = db.from("vrac_photos").select("id,destination_id,bloc_id,position,post_id,taken_at,ref")
-        .eq("user_id", uid).order("position", { ascending: true }).limit(Math.min(Number(a.limite) || 5, 10));
+      const limite = Math.min(Number(a.limite) || 5, 10);
+      const de = Math.max(Number(a.decalage) || 0, 0);
+      let q = db.from("vrac_photos").select("id,destination_id,bloc_id,position,post_id,taken_at,ref", { count: "exact" })
+        .eq("user_id", uid).is("post_id", null).order("position", { ascending: true }).range(de, de + limite - 1);
       if (destId) q = q.eq("destination_id", destId);
-      const { data, error } = await q;
+      if (a.classement !== "toutes_a_trier") q = q.is("bloc_id", null);
+      const { data, error, count } = await q;
       if (error) throw error;
       const photos = [];
-      const __blocks: { type: string; data: string; mimeType: string }[] = [];
+      const __blocks: ImageBlock[] = [];
       for (const r of data ?? []) {
-        let statut: string;
-        if (typeof r.ref === "string" && r.ref.startsWith("cloud:")) {
-          const thumb = r.ref.slice("cloud:".length).replace(/\.jpg$/, "_t.jpg");
-          const { data: blob, error: e } = await db.storage.from("prive").download(thumb);
-          if (blob && !e) {
-            __blocks.push({ type: "image", data: toBase64(new Uint8Array(await blob.arrayBuffer())), mimeType: "image/jpeg" });
-            statut = "miniature jointe ci-dessous";
-          } else statut = "pas encore de miniature : ouvrir l'appli sur l'iPhone une fois";
-        } else statut = "sur l'iPhone seulement, pas encore envoyée dans le cloud";
-        photos.push({ id: r.id, destination_id: r.destination_id, bloc_id: r.bloc_id, position: r.position, post_id: r.post_id, taken_at: r.taken_at, statut });
+        const m = await miniature(r.ref);
+        if (m.bloc) __blocks.push(m.bloc);
+        photos.push({ id: r.id, destination_id: r.destination_id, bloc_id: r.bloc_id, position: r.position, taken_at: r.taken_at, statut: m.statut });
       }
-      return { total: photos.length, photos, __blocks };
+      return { total_a_voir: count ?? null, decalage: de, nombre_dans_ce_lot: photos.length, photos, __blocks };
+    },
+  },
+  {
+    name: "voir_carrousels", title: "Voir les carrousels et leurs couvertures", write: false,
+    description: "Montre les carrousels (posts) d'une destination, ou un carrousel précis : chaque photo est numérotée (1 = couverture) et sa miniature est jointe à la réponse (12 images au maximum par réponse). Les originaux restent privés.",
+    inputSchema: obj({
+      destination: { type: "string", description: "Nom de la destination (facultatif)" },
+      post: { type: "string", description: "Identifiant d'un carrousel précis (facultatif)" },
+      decalage: { type: "integer", description: "Nombre de carrousels à sauter (0 par défaut)" },
+      limite: { type: "integer", description: "Carrousels par lot (3 par défaut, 5 au maximum)" },
+      photos_par_post: { type: "integer", description: "Photos montrées par carrousel (4 par défaut, 6 au maximum)" },
+    }),
+    async run(uid, a) {
+      const destId = await destinationId(uid, a.destination);
+      const limite = Math.min(Number(a.limite) || 3, 5);
+      const parPost = Math.min(Number(a.photos_par_post) || 4, 6);
+      const de = Math.max(Number(a.decalage) || 0, 0);
+      let q = db.from("posts").select("*", { count: "exact" }).eq("user_id", uid).order("position", { ascending: true }).range(de, de + limite - 1);
+      if (destId) q = q.eq("destination_id", destId);
+      if (a.post) q = q.eq("id", a.post as string);
+      const { data, error, count } = await q;
+      if (error) throw error;
+      const carrousels = [];
+      const __blocks: ImageBlock[] = [];
+      for (const p of data ?? []) {
+        const refs: unknown[] = Array.isArray(p.photos) ? p.photos : [];
+        const vues = [];
+        for (let i = 0; i < refs.length && i < parPost; i++) {
+          let statut: string;
+          if (__blocks.length >= MAX_IMAGES) statut = "non montrée (trop d'images dans cette réponse : demander un lot plus petit)";
+          else { const m = await miniature(refs[i]); if (m.bloc) __blocks.push(m.bloc); statut = m.statut; }
+          vues.push({ numero: i + 1, couverture: i === 0, statut });
+        }
+        carrousels.push({ id: p.id, destination_id: p.destination_id, bloc_id: p.bloc_id ?? null, titre: p.title ?? null, format: p.format, statut_publication: p.status, nombre_de_photos: refs.length, photos: vues, photos_non_montrees: Math.max(0, refs.length - parPost) });
+      }
+      return { total_carrousels: count ?? null, decalage: de, carrousels, __blocks };
+    },
+  },
+  {
+    name: "placer_photos", title: "Placer des photos dans un carrousel", write: true,
+    description: "Met des photos d'À trier dans un carrousel. Par défaut à la fin ; numero = 1 les place en couverture (l'ancienne couverture reste dans le carrousel, juste après). Une photo déjà dans un autre carrousel est retirée de celui-ci. Ne supprime rien.",
+    inputSchema: obj({
+      ids: { type: "array", items: { type: "string" }, description: "Identifiants des photos d'À trier (vrac_photos)" },
+      post: { type: "string", description: "Identifiant du carrousel" },
+      numero: { type: "integer", description: "Place dans le carrousel (1 = couverture). Vide = à la fin." },
+    }, ["ids", "post"]),
+    async run(uid, a) {
+      const ids = (a.ids as string[]) ?? [];
+      const { data: post } = await db.from("posts").select("*").eq("user_id", uid).eq("id", a.post as string).maybeSingle();
+      if (!post) throw new Error("Carrousel introuvable.");
+      const { data: rows } = await db.from("vrac_photos").select("id,ref,post_id").eq("user_id", uid).in("id", ids);
+      if (!rows?.length) throw new Error("Aucune photo trouvée dans À trier.");
+      for (const pid of [...new Set(rows.map((r) => r.post_id).filter((x): x is string => !!x && x !== post.id))]) {
+        const { data: op } = await db.from("posts").select("photos").eq("user_id", uid).eq("id", pid).maybeSingle();
+        const retirees = rows.filter((r) => r.post_id === pid).map((r) => r.ref);
+        if (op) await db.from("posts").update({ photos: (op.photos ?? []).filter((x: string) => !retirees.includes(x)) }).eq("user_id", uid).eq("id", pid);
+      }
+      const actuelles: string[] = Array.isArray(post.photos) ? post.photos : [];
+      const nouvelles = rows.map((r) => r.ref).filter((x) => !actuelles.includes(x));
+      const pos = a.numero ? Math.min(Math.max(Number(a.numero) - 1, 0), actuelles.length) : actuelles.length;
+      const next = [...actuelles.slice(0, pos), ...nouvelles, ...actuelles.slice(pos)];
+      const { error } = await db.from("posts").update({ photos: next, format: next.length > 1 ? "carrousel" : post.format }).eq("user_id", uid).eq("id", post.id);
+      if (error) throw error;
+      const { error: e2 } = await db.from("vrac_photos").update({ post_id: post.id }).eq("user_id", uid).in("id", ids);
+      if (e2) throw e2;
+      return { ok: true, nombre_dans_le_carrousel: next.length };
+    },
+  },
+  {
+    name: "retirer_du_carrousel", title: "Retirer une photo d'un carrousel", write: true,
+    description: "Retire une photo d'un carrousel (numero = sa place, 1 = couverture) : elle revient dans À trier, à sa place. Ne supprime rien.",
+    inputSchema: obj({
+      post: { type: "string", description: "Identifiant du carrousel" },
+      numero: { type: "integer", description: "Place de la photo dans le carrousel (1 = couverture)" },
+    }, ["post", "numero"]),
+    async run(uid, a) {
+      const { data: post } = await db.from("posts").select("photos").eq("user_id", uid).eq("id", a.post as string).maybeSingle();
+      if (!post) throw new Error("Carrousel introuvable.");
+      const photos: string[] = Array.isArray(post.photos) ? post.photos : [];
+      const i = Number(a.numero) - 1;
+      if (!(i >= 0 && i < photos.length)) throw new Error(`Pas de photo n° ${a.numero} dans ce carrousel (il y en a ${photos.length}).`);
+      const ref = photos[i];
+      await db.from("posts").update({ photos: photos.filter((_, k) => k !== i) }).eq("user_id", uid).eq("id", a.post as string);
+      await db.from("vrac_photos").update({ post_id: null }).eq("user_id", uid).eq("post_id", a.post as string).eq("ref", ref);
+      return { ok: true, nombre_dans_le_carrousel: photos.length - 1 };
+    },
+  },
+  {
+    name: "ordonner_carrousel", title: "Réorganiser un carrousel", write: true,
+    description: "Réorganise les photos d'un carrousel. ordre = la liste des numéros actuels, dans le nouvel ordre (ex. [3,1,2,4] : la photo 3 devient la couverture). Ne supprime rien.",
+    inputSchema: obj({
+      post: { type: "string", description: "Identifiant du carrousel" },
+      ordre: { type: "array", items: { type: "integer" }, description: "Numéros actuels, dans le nouvel ordre" },
+    }, ["post", "ordre"]),
+    async run(uid, a) {
+      const { data: post } = await db.from("posts").select("photos").eq("user_id", uid).eq("id", a.post as string).maybeSingle();
+      if (!post) throw new Error("Carrousel introuvable.");
+      const photos: string[] = Array.isArray(post.photos) ? post.photos : [];
+      const ordre = ((a.ordre as number[]) ?? []).map(Number);
+      const complet = ordre.length === photos.length && new Set(ordre).size === photos.length && ordre.every((n) => n >= 1 && n <= photos.length);
+      if (!complet) throw new Error(`L'ordre doit citer chaque numéro de 1 à ${photos.length}, une seule fois.`);
+      await db.from("posts").update({ photos: ordre.map((n) => photos[n - 1]) }).eq("user_id", uid).eq("id", a.post as string);
+      return { ok: true };
+    },
+  },
+  {
+    name: "doublons", title: "Repérer les doublons", write: false,
+    description: "Repère les photos en double : même fichier présent deux fois, même photo dans plusieurs carrousels, ou même date de prise de vue dans une destination. Ne supprime rien : indique ce qui peut être retiré (supprimable = true : photo d'À trier, non utilisée). Supprimer ensuite seulement avec l'accord de Maëlig, via supprimer (rubrique a_trier).",
+    inputSchema: obj({ destination: { type: "string", description: "Nom de la destination (facultatif)" } }),
+    async run(uid, a) {
+      const destId = await destinationId(uid, a.destination);
+      let qv = db.from("vrac_photos").select("id,destination_id,ref,post_id,taken_at,position").eq("user_id", uid);
+      if (destId) qv = qv.eq("destination_id", destId);
+      const { data: rowsBruts, error } = await qv;
+      if (error) throw error;
+      const rows = rowsBruts ?? [];
+      const { data: posts } = await db.from("posts").select("id,photos,destination_id").eq("user_id", uid);
+      const utilisees = new Map<string, string[]>();
+      for (const p of posts ?? []) for (const r of (Array.isArray(p.photos) ? p.photos : []) as string[]) utilisees.set(r, [...(utilisees.get(r) ?? []), p.id]);
+      const groupes: { raison: string; photos: typeof rows }[] = [];
+      const parRef = new Map<string, typeof rows>();
+      for (const r of rows) if (r.ref) parRef.set(r.ref, [...(parRef.get(r.ref) ?? []), r]);
+      for (const [ref, liste] of parRef) if (liste.length > 1) groupes.push({ raison: "même fichier présent plusieurs fois", photos: liste });
+      const parDate = new Map<string, typeof rows>();
+      for (const r of rows) if (r.taken_at) { const k = `${r.destination_id}|${r.taken_at}`; parDate.set(k, [...(parDate.get(k) ?? []), r]); }
+      for (const liste of parDate.values()) if (liste.length > 1 && !groupes.some((g) => g.photos.some((x) => liste.includes(x)))) groupes.push({ raison: "même date de prise de vue", photos: liste });
+      const __blocks: ImageBlock[] = [];
+      const resultat = [];
+      for (const g of groupes.slice(0, 10)) {
+        const vues = [];
+        for (const r of g.photos.slice(0, 3)) {
+          let statut: string;
+          if (__blocks.length >= MAX_IMAGES) statut = "non montrée (trop d'images dans cette réponse)";
+          else { const m = await miniature(r.ref); if (m.bloc) __blocks.push(m.bloc); statut = m.statut; }
+          const supprimable = !r.post_id && !utilisees.has(r.ref as string);
+          vues.push({ id: r.id, carrousels_utilisant_la_photo: (utilisees.get(r.ref as string) ?? []).length, supprimable, statut });
+        }
+        resultat.push({ raison: g.raison, photos: vues });
+      }
+      return { groupes_trouves: groupes.length, groupes: resultat, __blocks };
     },
   },
   /* ───── Suppressions (à la demande de Maëlig) ───── */
@@ -610,7 +762,7 @@ const INSTRUCTIONS =
   "« itineraire » (une étape par lieu, avec jour, heure, plan beau/pluie, note et idée de prise de vue) plutôt que du texte dans les notes. " +
   "Publications : chaque post a une numérotation automatique « Bloc N – Post M » (champ slot_label / numero), calculée selon sa position réelle et mise à jour seule à chaque déplacement ; ne jamais l'écrire dans le titre, qui est un titre personnalisé facultatif. " +
   "Itinéraire : une étape a aussi catégorie, durée, tarif par personne et devise, horaires d'ouverture, site, lien et statut de réservation, trajet vers l'étape suivante (travel) et photos. Déplacer une étape = modifier son jour (day) et sa position ; la dupliquer = la créer à nouveau dans un autre plan ou jour. " +
-  "À trier (a_trier) : chaque photo a une section de pré-tri (bloc_id ; vide = « Non classées ») et une place libre (position). Une photo placée dans un post garde sa ligne avec post_id rempli : elle est alors masquée dans À trier ; vider post_id (et retirer la photo du post) la remet exactement à sa place. Ne jamais supprimer une photo pour la « déplacer ». Pour voir les photos, utiliser voir_photos : elle joint des miniatures à regarder directement dans la réponse, sans lien ; les originaux ne sont jamais transmis. " +
+  "À trier (a_trier) : chaque photo a une section de pré-tri (bloc_id ; vide = « Non classées ») et une place libre (position). Une photo placée dans un post garde sa ligne avec post_id rempli : elle est alors masquée dans À trier ; vider post_id (et retirer la photo du post) la remet exactement à sa place. Ne jamais supprimer une photo pour la « déplacer ». Espace de tri permanent (pour toute destination, sans demander à Maëlig à chaque fois) : voir_photos montre les photos non classées par lots (decalage, limite) ; voir_carrousels montre les carrousels et leurs couvertures (photos numérotées, 1 = couverture) ; placer_photos met des photos d'À trier dans un carrousel ; retirer_du_carrousel les remet dans À trier ; ordonner_carrousel réorganise un carrousel ; doublons repère les photos en double. Ces commandes ne suppriment jamais rien. Supprimer une photo en double : seulement avec l'accord de Maëlig, via supprimer (rubrique a_trier, confirmation SUPPRIMER). Les originaux ne sont jamais transmis, seulement des miniatures jointes. " +
   "Retouches : la rubrique retouches garde, pour chaque photo retouchée dans l'appli, l'original (toujours conservé) et les réglages ; presets_photo contient les réglages favoris de Maëlig. Ne pas modifier current_ref/original_ref à la main. " +
   "Mood board : chaque inspiration (rubrique mood_board) peut avoir plusieurs catégories (category_ids, identifiants de categories_mood_board ; category_id = la première), une taille et un cadre de vignette (tile_size, frame, focal_x/focal_y), des idées photo (shot, framing, angle) et vidéo (video_idea, movement, reel_concept), des lieux associés (lieux), un moment et une météo idéals, et peut être reliée à une étape (stop_id). " +
   "Réservations (rubrique reservations) et budget (rubrique budget, lignes prevu ou reel, taux de conversion vers l'euro) sont reliables aux étapes ; une réservation ne compte dans le budget que via une ligne liée (reservation_id). " +
