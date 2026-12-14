@@ -481,7 +481,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   const help = drag?.id.startsWith("P:") ? "Lâchez sur une autre case pour déplacer ou intervertir la publication"
     : drag ? "Case en pointillé : nouvelle couverture · post existant : la photo passe derrière"
     : selMode ? (sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} choisie${sel.length > 1 ? "s" : ""} : touchez une section ou un post pour ${sel.length > 1 ? "les y" : "l'y"} mettre` : "Touchez les photos à choisir")
-    : `${n} photo${n > 1 ? "s" : ""} · toucher pour voir en grand · appui long pour déplacer`;
+    : "";
 
   return (
     <>
@@ -501,16 +501,17 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
       {!missing && items && (n > 0 || undo) && (
         <div className="vrac">
           <div className={`vrac-posts ${sel.length || drag ? "armed" : ""}`} data-sticky>
-            <div className={`vrac-albums ${sel.length || drag ? "armed" : ""}`}>
-              {sections.map((s) => (
-                <button key={s.id} data-drop={`album:${s.id}`} className={drag?.over === `album:${s.id}` ? "over" : ""}
-                  onClick={() => (sel.length ? moveToSection(sel, s.id) : jumpTo(s.id))}>
-                  {s.label} <small>{bySection.get(s.id)?.length ?? 0}</small>
-                </button>
-              ))}
-            </div>
-            <div className="vtri-tools">
-              <p className="vrac-help">{help}</p>
+            <div className="vtri-tools tri-top">
+              {help && <p className="vrac-help">{help}</p>}
+              <div className="tri-filtres tri-filtres-haut" role="group" aria-label="Filtrer par point de tri">
+                <button className={filtre === "" ? "on" : ""} onClick={() => setFiltre("")}>Tout <small>{counts.tout}</small></button>
+                <button className={`tri-p vert ${filtre === "vert" ? "on" : ""}`} onClick={() => setFiltre("vert")}><i /> {counts.vert}</button>
+                <button className={`tri-p orange ${filtre === "orange" ? "on" : ""}`} onClick={() => setFiltre("orange")}><i /> {counts.orange}</button>
+                <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")}><i /> {counts.rouge}</button>
+                <button className={filtre === "aucune" ? "on" : ""} onClick={() => setFiltre("aucune")}>Non analysées <small>{counts.aucune}</small></button>
+                <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
+                  onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
+              </div>
             </div>
             {(feedBlocs.length > 0 || looseTargets.length > 0) && (
               <div className="vpost-strip" data-hscroll>
@@ -567,15 +568,6 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             </div>
           )}
 
-          <div className="tri-filtres" role="group" aria-label="Filtrer par point de tri">
-            <button className={filtre === "" ? "on" : ""} onClick={() => setFiltre("")}>Tout <small>{counts.tout}</small></button>
-            <button className={`tri-p vert ${filtre === "vert" ? "on" : ""}`} onClick={() => setFiltre("vert")}><i /> {counts.vert}</button>
-            <button className={`tri-p orange ${filtre === "orange" ? "on" : ""}`} onClick={() => setFiltre("orange")}><i /> {counts.orange}</button>
-            <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")}><i /> {counts.rouge}</button>
-            <button className={filtre === "aucune" ? "on" : ""} onClick={() => setFiltre("aucune")}>Non analysées <small>{counts.aucune}</small></button>
-            <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
-              onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
-          </div>
 
           {sections.filter((s) => s.id === NONE).map((s) => {
             const list = shownList;
