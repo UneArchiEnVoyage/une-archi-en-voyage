@@ -97,6 +97,27 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     const t = targets.find((x) => x.p.id === target);
     if (t) send(sel.includes(id) ? sel : [id], t);
   });
+  const [newCar, setNewCar] = useState(false);
+  // Pour chaque bloc : la première case libre (le prochain post à publier)
+  const freeSlots = useMemo(() => [...blocs].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((b, i) => {
+    const { cells } = layoutBloc(posts.filter((p) => p.bloc_id === b.id));
+    let position: number | null = null;
+    for (let pos = 1; pos <= 9; pos++) if (!cells[9 - pos]) { position = pos; break; }
+    return { bloc: b, index: i + 1, label: b.name, position };
+  }), [blocs, posts]);
+  async function createCarousel(blocId: string | null, position: number | null) {
+    const rows = sel.map((id) => (items ?? []).find((i) => i.id === id)).filter((x): x is V => !!x);
+    if (!rows.length) return;
+    const { data, error } = await supabase.from("posts").insert({
+      destination_id: destId, bloc_id: blocId, position: position ?? Date.now() / 1000,
+      photos: rows.map((r) => r.ref), format: rows.length > 1 ? "carrousel" : "photo", status: "a_preparer",
+    }).select("*").single();
+    if (error) { alert("Le carrousel n'a pas pu être créé. Réessayez."); return; }
+    await supabase.from("vrac_photos").delete().in("id", rows.map((r) => r.id));
+    setItems((x) => (x ?? []).filter((i) => !sel.includes(i.id)));
+    setSel([]); setNewCar(false);
+    if (data) onOpenPost(data as Post);
+  }
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const dragItem = drag ? (items ?? []).find((i) => i.id === drag.id) : null;
   const n = items?.length ?? 0;
@@ -123,6 +144,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                 : sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} : touchez le post où ${sel.length > 1 ? "les" : "la"} mettre`
                 : drag ? "Lâchez sur un post" : `${n} à trier · touchez des photos, ou appui long et glissez sur un post`}
             </p>
+            {!sel.length && !drag && n > 1 && <button className="link-btn vrac-all" onClick={() => setSel((items ?? []).map((i) => i.id))}>Tout sélectionner</button>}
             <div className="vrac-strip">
               {targets.map((t) => (
                 <button key={t.p.id} data-drop={t.p.id} className={`vrac-post ${drag?.over === t.p.id ? "over" : ""}`}
@@ -159,8 +181,9 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
           {sel.length > 0 && (
             <div className="vrac-bar">
-              <button className="link-btn" onClick={() => setSel([])}>Désélectionner</button>
+              <button className="link-btn" onClick={() => setSel(sel.length === n ? [] : (items ?? []).map((i) => i.id))}>{sel.length === n ? "Tout désélectionner" : "Tout sélectionner"}</button>
               {sel.length === 1 && <button className="link-btn" onClick={() => setZoom((items ?? []).find((i) => i.id === sel[0]) ?? null)}>Voir en grand</button>}
+              <button className="link-btn" onClick={() => setNewCar(true)}>Nouveau carrousel</button>
               <button className="link-btn vrac-del" onClick={removeSelected}><Icon name="trash" size={15} /> Supprimer</button>
             </div>
           )}
@@ -171,6 +194,23 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
         <div className="vrac-ghost" style={{ left: drag.x, top: drag.y }}>
           <Photo src={dragItem.ref} />
           {sel.includes(dragItem.id) && sel.length > 1 && <span className="vrac-n">{sel.length}</span>}
+        </div>
+      )}
+      {newCar && (
+        <div className="modal-backdrop" onClick={() => setNewCar(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Nouveau carrousel</h2>
+            <p className="hint">{sel.length} photo{sel.length > 1 ? "s" : ""}, dans l'ordre où vous les avez touchées. Où le placer ?</p>
+            <div className="vrac-dest">
+              {freeSlots.map((f) => (
+                <button key={f.bloc.id} className="btn ghost" disabled={f.position == null} onClick={() => createCarousel(f.bloc.id, f.position)}>
+                  Bloc {f.index}{f.label ? ` · ${f.label}` : ""}<small>{f.position == null ? "complet" : `case libre : Post ${10 - f.position}`}</small>
+                </button>
+              ))}
+              <button className="btn ghost" onClick={() => createCarousel(null, null)}>À ranger plus tard<small>sans case pour l'instant</small></button>
+            </div>
+            <div className="actions"><span className="grow" /><button className="btn ghost" onClick={() => setNewCar(false)}>Annuler</button></div>
+          </div>
         </div>
       )}
       {zoom && (
