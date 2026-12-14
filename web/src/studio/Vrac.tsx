@@ -503,15 +503,6 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
           <div className={`vrac-posts ${sel.length || drag ? "armed" : ""}`} data-sticky>
             <div className="vtri-tools tri-top">
               {help && <p className="vrac-help">{help}</p>}
-              <div className="tri-filtres tri-filtres-haut" role="group" aria-label="Filtrer par point de tri">
-                <button className={filtre === "" ? "on" : ""} onClick={() => setFiltre("")}>Tout <small>{counts.tout}</small></button>
-                <button className={`tri-p vert ${filtre === "vert" ? "on" : ""}`} onClick={() => setFiltre("vert")}><i /> {counts.vert}</button>
-                <button className={`tri-p orange ${filtre === "orange" ? "on" : ""}`} onClick={() => setFiltre("orange")}><i /> {counts.orange}</button>
-                <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")}><i /> {counts.rouge}</button>
-                <button className={filtre === "aucune" ? "on" : ""} onClick={() => setFiltre("aucune")}>Non analysées <small>{counts.aucune}</small></button>
-                <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
-                  onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
-              </div>
             </div>
             {(feedBlocs.length > 0 || looseTargets.length > 0) && (
               <div className="vpost-strip" data-hscroll>
@@ -561,6 +552,16 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             </div>
           )}
 
+
+          <div className="tri-filtres tri-filtres-bas" role="group" aria-label="Filtrer par point de tri">
+            <button className={filtre === "" ? "on" : ""} onClick={() => setFiltre("")}>Tout {counts.tout}</button>
+            <button className={`tri-p vert ${filtre === "vert" ? "on" : ""}`} onClick={() => setFiltre("vert")} aria-label="Point vert"><i /> {counts.vert}</button>
+            <button className={`tri-p orange ${filtre === "orange" ? "on" : ""}`} onClick={() => setFiltre("orange")} aria-label="Point orange"><i /> {counts.orange}</button>
+            <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")} aria-label="Point rouge"><i /> {counts.rouge}</button>
+            <button className={`tri-p rond ${filtre === "aucune" ? "on" : ""}`} onClick={() => setFiltre("aucune")} aria-label="Non analysées"><i /> {counts.aucune}</button>
+            <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
+              onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
+          </div>
 
           {sections.filter((s) => s.id === NONE).map((s) => {
             const list = shownList;

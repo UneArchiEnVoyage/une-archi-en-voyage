@@ -1175,6 +1175,11 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 /* Filtres de tri à droite, sur la ligne des petits blocs */
 .tri-top { display: flex; justify-content: flex-end; align-items: center; }
 .tri-filtres-haut { margin: 0; justify-content: flex-end; }
+/* Ligne de tri sous les blocs : tout sur une seule ligne */
+.tri-filtres-bas { flex-wrap: nowrap; align-items: center; gap: 5px; margin: 6px 0 10px; overflow-x: auto; scrollbar-width: none; }
+.tri-filtres-bas button { flex: none; white-space: nowrap; }
+.tri-p.rond i { width: 11px; height: 11px; background: #fff; border: 1px solid #8a7a6e; }
+.tri-p.rond.on i { background: #fff; border-color: #fff; }
 .vrac-bar.vrac-bar-top { position: sticky; top: 0; bottom: auto; z-index: 6; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 0 0 8px; padding: 6px 10px; }
 .tri-ico { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line, #d8cfc4); background: var(--card); color: inherit; display: inline-grid; place-items: center; font-size: 15px; padding: 0; flex: none; }
 .tri-ico .tri-dot { position: static; border: none; box-shadow: none; width: 14px; height: 14px; }
