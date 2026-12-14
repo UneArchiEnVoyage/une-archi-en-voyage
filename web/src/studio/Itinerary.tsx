@@ -302,7 +302,8 @@ export function Itinerary({ d }: { d: Destination }) {
                   <div className="itin-text">
                     {(s.time || s.duration) && <span className="itin-time">{[s.time, s.duration && `${s.duration}`].filter(Boolean).join(" · ")}</span>}
                     <b>{s.title}</b>
-                    {(view === "tout" || (view !== "reel" && s.plan !== view)) && <span className={`itin-scen-l sc-${scen.get(s.id)}`}>{SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"].label}</span>}
+                    {view === "tout" ? <span className={`itin-scen-l sc-${scen.get(s.id)}`}>{SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"].label}</span>
+                      : view !== "reel" && (scen.get(s.id) === "tous" || scen.get(s.id) === ("hidden" as never)) && <span className="itin-scen-l sc-tous">Tous temps</span>}
                     {(s.category || s.price != null || (s.booking_status && s.booking_status !== "inutile")) && (
                       <span className="itin-meta">
                         {s.category && <i>{s.category}</i>}
