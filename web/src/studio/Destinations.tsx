@@ -7,6 +7,7 @@ import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
 import { MoodBoard } from "./MoodBoard";
 import { Vrac } from "./Vrac";
+import { Itinerary } from "./Itinerary";
 
 interface Props {
   destinations: Destination[];
@@ -228,6 +229,8 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
         {cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
+
+        {d.kind !== "bretagne" || d.name !== d.department ? <Itinerary d={d} /> : null}
 
         {showChips && <>
         <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>

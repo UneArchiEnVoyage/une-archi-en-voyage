@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { supabase } from "../supabase";
+import { Icon } from "../components/Icon";
+import { STYLE, warmStyle } from "../components/MapView";
+import { savePhoto } from "./localPhotos";
+import { Photo } from "./Photo";
+import type { Destination } from "./model";
+
+export type Plan = "beau" | "pluie" | "reel";
+export interface Stop {
+  id: string; destination_id: string; plan: Plan; day: number; position: number;
+  time: string | null; title: string; note: string | null; shot: string | null; address: string | null;
+  lat: number | null; lng: number | null; photo: string | null; done: boolean; source_id: string | null;
+}
+
+const PLANS: { id: Plan; label: string }[] = [
+  { id: "beau", label: "Beau temps" },
+  { id: "pluie", label: "Pluie" },
+  { id: "reel", label: "Mon itinéraire" },
+];
+const DAYS_FR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+const Sun = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></svg>;
+const Rain = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 18 0z" /><path d="M12 12v7a2 2 0 0 1-4 0" /></svg>;
+const Pen = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>;
+const Camera = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.5" /></svg>;
+const PLAN_ICON: Record<Plan, () => JSX.Element> = { beau: Sun, pluie: Rain, reel: Pen };
+
+/** Lien Google Maps vers l'étape (coordonnées si connues, sinon recherche par nom). */
+export function mapsUrl(s: Pick<Stop, "lat" | "lng" | "title" | "address">, d: Destination) {
+  const q = s.lat != null && s.lng != null ? `${s.lat},${s.lng}` : [s.address || s.title, d.name, d.country].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
+
+/** Position d'un lieu (OpenStreetMap, gratuit). */
+async function geocode(q: string): Promise<{ lat: number; lng: number } | null> {
+  const u = new URL("https://nominatim.openstreetmap.org/search");
+  u.searchParams.set("q", q); u.searchParams.set("format", "jsonv2"); u.searchParams.set("limit", "1"); u.searchParams.set("accept-language", "fr");
+  const hit = (await fetch(u).then((x) => (x.ok ? x.json() : [])).catch(() => []))[0];
+  return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function dayLabel(d: Destination, n: number) {
+  if (!d.start_date) return { top: `Jour ${n}`, sub: "" };
+  const x = new Date(d.start_date + "T12:00:00"); x.setDate(x.getDate() + n - 1);
+  return { top: `${DAYS_FR[x.getDay()]} ${x.getDate()}`, sub: MONTHS_FR[x.getMonth()] };
+}
+
+export function Itinerary({ d }: { d: Destination }) {
+  const [stops, setStops] = useState<Stop[] | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [plan, setPlan] = useState<Plan>("beau");
+  const [day, setDay] = useState(1);
+  const [editing, setEditing] = useState<Partial<Stop> | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>(d.day_titles ?? {});
+  const [active, setActive] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from("itinerary_stops").select("*").eq("destination_id", d.id).order("day").order("position");
+    setMissing(Boolean(error));
+    setStops((data as Stop[]) ?? []);
+  }, [d.id]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setTitles(d.day_titles ?? {}); }, [d.day_titles]);
+
+  // Nombre de jours : la durée du voyage, ou le plus grand jour utilisé
+  const nDays = useMemo(() => {
+    let n = 1;
+    if (d.start_date && d.end_date) n = Math.round((new Date(d.end_date).getTime() - new Date(d.start_date).getTime()) / 864e5) + 1;
+    for (const s of stops ?? []) n = Math.max(n, s.day);
+    return Math.min(Math.max(n, 1), 30);
+  }, [d.start_date, d.end_date, stops]);
+
+  // Ouvre directement sur aujourd'hui pendant le voyage
+  useEffect(() => {
+    if (!d.start_date) return;
+    const today = Math.floor((Date.now() - new Date(d.start_date + "T00:00:00").getTime()) / 864e5) + 1;
+    if (today >= 1 && today <= nDays) setDay(today);
+  }, [d.start_date, nDays]);
+
+  const list = useMemo(() => (stops ?? []).filter((s) => s.plan === plan && s.day === day).sort((a, b) => a.position - b.position), [stops, plan, day]);
+  const count = (p: Plan, n: number) => (stops ?? []).filter((s) => s.plan === p && s.day === n).length;
+
+  // Place sur la carte les étapes sans position (une requête par seconde, règle d'OpenStreetMap)
+  const geoBusy = useRef(false);
+  useEffect(() => {
+    const todo = (stops ?? []).filter((s) => s.lat == null && !s.id.startsWith("tmp"));
+    if (!todo.length || geoBusy.current) return;
+    geoBusy.current = true;
+    (async () => {
+      let changed = false;
+      for (const s of todo.slice(0, 25)) {
+        const pos = await geocode([s.address || s.title, d.name, d.country].filter(Boolean).join(", "))
+          ?? (s.address ? await geocode([s.title, d.name, d.country].filter(Boolean).join(", ")) : null);
+        if (pos) { await supabase.from("itinerary_stops").update(pos).eq("id", s.id); changed = true; }
+        else await supabase.from("itinerary_stops").update({ lat: 0, lng: 0 }).eq("id", s.id); // introuvable : on n'y revient pas
+        await wait(1100);
+      }
+      geoBusy.current = false;
+      if (changed) load();
+    })();
+  }, [stops, d.name, d.country, load]);
+
+  async function saveTitle(v: string) {
+    const next = { ...titles, [String(day)]: v.trim() };
+    if (!v.trim()) delete next[String(day)];
+    setTitles(next);
+    await supabase.from("destinations").update({ day_titles: next }).eq("id", d.id);
+  }
+
+  async function markDone(s: Stop) {
+    if (s.done) {
+      await supabase.from("itinerary_stops").delete().eq("source_id", s.id).eq("plan", "reel");
+      await supabase.from("itinerary_stops").update({ done: false }).eq("id", s.id);
+    } else {
+      const last = (stops ?? []).filter((x) => x.plan === "reel" && x.day === s.day).reduce((m, x) => Math.max(m, x.position), 0);
+      const { id: _id, plan: _p, done: _d, position: _pos, ...rest } = s;
+      await supabase.from("itinerary_stops").insert({ ...rest, plan: "reel", position: last + 1, done: false, source_id: s.id });
+      await supabase.from("itinerary_stops").update({ done: true }).eq("id", s.id);
+    }
+    load();
+  }
+
+  async function move(s: Stop, dir: -1 | 1) {
+    const i = list.findIndex((x) => x.id === s.id), j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    const o = list[j];
+    await supabase.from("itinerary_stops").update({ position: o.position }).eq("id", s.id);
+    await supabase.from("itinerary_stops").update({ position: s.position }).eq("id", o.id);
+    load();
+  }
+
+  if (missing) return (
+    <>
+      <div className="section-row"><h3>Itinéraire</h3></div>
+      <p className="hint">L'itinéraire n'est pas encore activé : lancez le fichier A_LANCER.sql dans Supabase (SQL Editor).</p>
+    </>
+  );
+
+  const PlanIcon = PLAN_ICON[plan];
+  const lbl = dayLabel(d, day);
+
+  return (
+    <section className="itin">
+      <div className="section-row"><h3>Itinéraire</h3></div>
+
+      <div className="itin-switch" role="tablist">
+        {PLANS.map((p) => { const I = PLAN_ICON[p.id]; return (
+          <button key={p.id} role="tab" className={plan === p.id ? "on" : ""} onClick={() => setPlan(p.id)}><I /><span>{p.label}</span></button>
+        ); })}
+        <i className="itin-thumb" style={{ transform: `translateX(${PLANS.findIndex((p) => p.id === plan) * 100}%)` }} />
+      </div>
+
+      <div className="itin-days">
+        {Array.from({ length: nDays }, (_, i) => i + 1).map((n) => { const l = dayLabel(d, n); const c = count(plan, n); return (
+          <button key={n} className={day === n ? "on" : ""} onClick={() => setDay(n)}>
+            <small>{d.start_date ? l.sub : "Jour"}</small><b>{d.start_date ? l.top.split(" ")[1] : n}</b><small>{d.start_date ? l.top.split(" ")[0] : ""}</small>
+            {c > 0 && <i />}
+          </button>
+        ); })}
+        <button className="itin-day-add" onClick={() => setDay(nDays + 1)} aria-label="Ajouter un jour"><Icon name="plus" size={16} /></button>
+      </div>
+
+      <div className="itin-card">
+        <div className="itin-head">
+          <p className="itin-eyebrow"><PlanIcon /> Jour {day}{d.start_date ? ` · ${lbl.top} ${lbl.sub}` : ""}</p>
+          <input key={`${day}`} className="itin-title" defaultValue={titles[String(day)] ?? ""} placeholder="Titre de la journée"
+            onBlur={(e) => { if (e.target.value !== (titles[String(day)] ?? "")) saveTitle(e.target.value); }}
+            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+        </div>
+
+        <DayMap stops={list} active={active} onPick={(id) => { setActive(id); document.getElementById(`stop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
+
+        {list.length === 0 ? (
+          <p className="itin-empty">{plan === "reel" ? "Sur place, touchez « Fait » sur une étape de l'itinéraire possible : elle arrive ici. Ou ajoutez ce que vous découvrez." : plan === "pluie" ? "Le plan B si le temps se gâte : musées, cafés, passages couverts…" : "Ce que vous voulez voir ce jour-là, dans l'ordre."}</p>
+        ) : (
+          <ol className="itin-list">
+            {list.map((s, i) => (
+              <li key={s.id} id={`stop-${s.id}`} className={`${s.done ? "done" : ""} ${active === s.id ? "active" : ""}`}>
+                <span className="itin-num">{i + 1}</span>
+                <div className="itin-body" onClick={() => setEditing(s)}>
+                  <div className="itin-text">
+                    {s.time && <span className="itin-time">{s.time}</span>}
+                    <b>{s.title}</b>
+                    {s.note && <p>{s.note}</p>}
+                    {s.shot && <p className="itin-shot"><Camera /> {s.shot}</p>}
+                    {s.address && <small className="itin-addr">{s.address}</small>}
+                  </div>
+                  {s.photo && <span className="itin-photo"><Photo src={s.photo} /></span>}
+                </div>
+                <div className="itin-actions">
+                  <a href={mapsUrl(s, d)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="pin" size={14} /> Maps</a>
+                  {plan !== "reel" && <button className={s.done ? "on" : ""} onClick={() => markDone(s)}><Icon name="check" size={14} /> {s.done ? "Fait" : "J'y suis allée"}</button>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+        <button className="itin-add" onClick={() => setEditing({ plan, day })}><Icon name="plus" size={16} /> Ajouter une étape</button>
+      </div>
+
+      {editing && <StopEditor d={d} stop={editing} siblings={list} nDays={nDays}
+        onMove={editing.id ? (dir) => { const s = (stops ?? []).find((x) => x.id === editing.id); if (s) move(s, dir); } : undefined}
+        onClose={(changed) => { setEditing(null); if (changed) load(); }} />}
+    </section>
+  );
+}
+
+/** Carte de la journée : étapes numérotées et tracé en pointillés. */
+function DayMap({ stops, active, onPick }: { stops: Stop[]; active: string | null; onPick: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<maplibregl.Map | null>(null);
+  const markers = useRef<maplibregl.Marker[]>([]);
+  const [ready, setReady] = useState(false);
+  const pts = stops.map((s, i) => ({ s, i })).filter(({ s }) => s.lat != null && s.lng != null && !(s.lat === 0 && s.lng === 0));
+
+  useEffect(() => {
+    if (!box.current || map.current) return;
+    const m = new maplibregl.Map({ container: box.current, style: STYLE, center: [10, 50], zoom: 3, attributionControl: { compact: true }, cooperativeGestures: true });
+    m.on("load", () => {
+      warmStyle(m);
+      m.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#6D2932", "line-width": 2, "line-dasharray": [1.5, 2], "line-opacity": 0.7 }, layout: { "line-cap": "round", "line-join": "round" } });
+      setReady(true);
+    });
+    map.current = m;
+    return () => { m.remove(); map.current = null; };
+  }, []);
+
+  const key = pts.map(({ s }) => `${s.id}:${s.lat}:${s.lng}`).join("|");
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    markers.current.forEach((x) => x.remove());
+    markers.current = pts.map(({ s, i }) => {
+      const el = document.createElement("button");
+      el.className = "itin-pin"; el.textContent = String(i + 1); el.setAttribute("aria-label", s.title);
+      el.onclick = (e) => { e.stopPropagation(); onPick(s.id); };
+      return new maplibregl.Marker({ element: el }).setLngLat([s.lng!, s.lat!]).addTo(m);
+    });
+    (m.getSource("route") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: pts.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.map(({ s }) => [s.lng!, s.lat!]) } }] : [] });
+    if (pts.length === 1) m.jumpTo({ center: [pts[0].s.lng!, pts[0].s.lat!], zoom: 14 });
+    else if (pts.length > 1) {
+      const b = new maplibregl.LngLatBounds();
+      pts.forEach(({ s }) => b.extend([s.lng!, s.lat!]));
+      m.fitBounds(b, { padding: 42, maxZoom: 15, duration: 0 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ready]);
+
+  useEffect(() => {
+    markers.current.forEach((mk) => mk.getElement().classList.toggle("on", mk.getElement().getAttribute("aria-label") === stops.find((s) => s.id === active)?.title));
+  }, [active, stops, key]);
+
+  return <div className={`itin-map ${pts.length ? "" : "empty"}`}><div ref={box} className="itin-map-box" />{!pts.length && <span className="itin-map-hint">Les étapes apparaîtront ici</span>}</div>;
+}
+
+function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
+  d: Destination; stop: Partial<Stop>; siblings: Stop[]; nDays: number; onMove?: (dir: -1 | 1) => void; onClose: (changed: boolean) => void;
+}) {
+  const [s, setS] = useState<Partial<Stop>>(stop);
+  const [busy, setBusy] = useState(false);
+  const set = (p: Partial<Stop>) => setS((x) => ({ ...x, ...p }));
+
+  async function save() {
+    if (!s.title?.trim()) return;
+    setBusy(true);
+    const row: Partial<Stop> = {
+      title: s.title.trim(), time: s.time?.trim() || null, note: s.note?.trim() || null, shot: s.shot?.trim() || null,
+      address: s.address?.trim() || null, photo: s.photo ?? null, day: s.day ?? 1, plan: s.plan ?? "beau",
+    };
+    // Lieu modifié : on recalcule sa position sur la carte
+    if (!stop.id || row.address !== (stop.address ?? null) || row.title !== stop.title) {
+      const pos = await geocode([row.address || row.title, d.name, d.country].filter(Boolean).join(", "));
+      Object.assign(row, pos ?? { lat: null, lng: null });
+    }
+    if (stop.id) {
+      if (row.day !== stop.day) row.position = siblings.length + 1000;
+      await supabase.from("itinerary_stops").update(row).eq("id", stop.id);
+    } else {
+      const last = siblings.reduce((m, x) => Math.max(m, x.position), 0);
+      await supabase.from("itinerary_stops").insert({ ...row, destination_id: d.id, position: last + 1 });
+    }
+    setBusy(false); onClose(true);
+  }
+  async function remove() {
+    if (!stop.id || !confirm(`Supprimer « ${stop.title} » ?`)) return;
+    await supabase.from("itinerary_stops").delete().eq("id", stop.id);
+    if (stop.source_id) await supabase.from("itinerary_stops").update({ done: false }).eq("id", stop.source_id);
+    onClose(true);
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={() => onClose(false)}>
+      <div className="modal itin-editor" onClick={(e) => e.stopPropagation()}>
+        <h2>{stop.id ? "Modifier l'étape" : "Nouvelle étape"}</h2>
+        <div className="segmented three">{PLANS.map((p) => <button key={p.id} className={s.plan === p.id ? "on" : ""} onClick={() => set({ plan: p.id })}>{p.label}</button>)}</div>
+        <div className="form-2 itin-form-row">
+          <label className="field"><span>Jour</span>
+            <select value={s.day ?? 1} onChange={(e) => set({ day: Number(e.target.value) })}>
+              {Array.from({ length: Math.max(nDays, s.day ?? 1) + 1 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Jour {n}{d.start_date ? ` · ${dayLabel(d, n).top}` : ""}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Heure</span><input value={s.time ?? ""} onChange={(e) => set({ time: e.target.value })} placeholder="9h30" /></label>
+        </div>
+        <label className="field"><span>Lieu</span><input value={s.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Gamla Stan" autoFocus={!stop.id} /></label>
+        <label className="field"><span>Adresse (facultatif, pour la carte)</span><input value={s.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Stortorget, Stockholm" /></label>
+        <label className="field"><span>Note</span><textarea rows={2} value={s.note ?? ""} onChange={(e) => set({ note: e.target.value })} placeholder="Marché de Noël, déjeuner suédois…" /></label>
+        <label className="field"><span>Idée de prise de vue</span><textarea rows={2} value={s.shot ?? ""} onChange={(e) => set({ shot: e.target.value })} placeholder="Façades colorées depuis le coin de la place, lumière du matin" /></label>
+        <div className="field"><span>Photo</span>
+          <div className="itin-photo-pick">
+            {s.photo && <span className="itin-photo"><Photo src={s.photo} /></span>}
+            <label className="btn ghost small">{s.photo ? "Changer" : "Ajouter une photo"}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ photo: await savePhoto(f) }); }} /></label>
+            {s.photo && <button className="link-btn" onClick={() => set({ photo: null })}>Retirer</button>}
+          </div>
+        </div>
+        {onMove && <div className="itin-order"><span>Ordre</span><button className="btn ghost small" onClick={() => onMove(-1)}>Monter</button><button className="btn ghost small" onClick={() => onMove(1)}>Descendre</button></div>}
+        <div className="actions">
+          {stop.id && <button className="link-btn danger-link" onClick={remove}><Icon name="trash" size={15} /> Supprimer</button>}
+          <span className="grow" />
+          <button className="btn ghost" onClick={() => onClose(false)}>Annuler</button>
+          <button className="btn primary" onClick={save} disabled={busy || !s.title?.trim()}>{busy ? "…" : "Enregistrer"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
