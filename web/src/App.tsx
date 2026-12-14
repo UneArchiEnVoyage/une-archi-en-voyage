@@ -130,10 +130,9 @@ export default function App() {
       <nav className="tabbar" aria-label="Navigation">
         <button className={tab === "accueil" ? "on" : ""} onClick={() => setTab("accueil")} aria-label="Accueil"><Icon name="home" /></button>
         <button className={tab === "feed" ? "on" : ""} onClick={() => setTab("feed")} aria-label="Feed"><Icon name="grid" /></button>
-        <button className={tab === "destinations" || PLACE_TABS.includes(tab) ? "on" : ""} onClick={() => setTab("destinations")} aria-label="Destinations"><Icon name="pin" /></button>
         <button className="add" onClick={() => setEditing({})} aria-label="Nouveau post"><Icon name="plus" size={22} /></button>
+        <button className={tab === "destinations" || PLACE_TABS.includes(tab) ? "on" : ""} onClick={() => setTab("destinations")} aria-label="Destinations"><Icon name="pin" /></button>
         <button className={tab === "calendrier" ? "on" : ""} onClick={() => setTab("calendrier")} aria-label="Calendrier"><Icon name="calendar" /></button>
-        <button className={tab === "idees" ? "on" : ""} onClick={() => setTab("idees")} aria-label="Idées"><Icon name="bulb" /></button>
       </nav>
     </div>
   );

@@ -562,7 +562,7 @@ label.hero-btn { cursor: pointer; }
 .bloc-fiche .bloc-num { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
 
 /* ——— Style éditorial (accueil magazine, fiche destination) ——— */
-.tabbar { grid-template-columns: repeat(6, 1fr); height: 64px; border-radius: 32px; left: 22px; right: 22px; }
+.tabbar { grid-template-columns: repeat(5, 1fr); height: 64px; border-radius: 32px; left: 22px; right: 22px; }
 .tabbar button { color: #D9C3BB; padding: 0; height: 46px; width: 46px; justify-self: center; place-items: center; border-radius: 50%; }
 .tabbar button.on { background: var(--paper); color: var(--accent); }
 .tabbar .add { background: var(--accent); color: var(--paper); border: 1px solid rgba(247,239,234,.25); }
