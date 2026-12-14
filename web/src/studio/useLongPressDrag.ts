@@ -17,10 +17,35 @@ export function useLongPressDrag(onDrop: (id: string, target: string) => void, e
 
   useEffect(() => {
     if (!drag) return;
+    let px = drag.x, py = drag.y, raf = 0;
     const move = (e: PointerEvent) => {
+      px = e.clientX; py = e.clientY;
       const t = targetAt(e.clientX, e.clientY);
       setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY, over: t } : d));
     };
+    // Défilement automatique près des bords (page, et rangées qui défilent de côté), vitesse progressive
+    const EDGE = 56;
+    const speed = (dist: number) => Math.round(((EDGE - Math.max(0, dist)) / EDGE) ** 2 * 18) + 2;
+    const tick = () => {
+      let moved = false;
+      const el = document.elementFromPoint(px, py);
+      const row = el?.closest<HTMLElement>("[data-hscroll]");
+      if (row) {
+        const r = row.getBoundingClientRect();
+        if (px < r.left + EDGE && row.scrollLeft > 0) { row.scrollLeft -= speed(px - r.left); moved = true; }
+        else if (px > r.right - EDGE && row.scrollLeft < row.scrollWidth - row.clientWidth) { row.scrollLeft += speed(r.right - px); moved = true; }
+      }
+      // En haut : la zone juste sous les en-têtes collants ; en bas : au-dessus de la barre d'onglets
+      const top = Math.max(0, ...Array.from(document.querySelectorAll<HTMLElement>("[data-sticky]")).map((h) => h.getBoundingClientRect().bottom));
+      const bottom = (document.querySelector<HTMLElement>(".tabbar, nav.bottom-bar")?.getBoundingClientRect().top ?? window.innerHeight);
+      if (!row || !moved) {
+        if (py > top && py < top + EDGE) { window.scrollBy(0, -speed(py - top)); moved = true; }
+        else if (py > bottom - EDGE && py < bottom + 30) { window.scrollBy(0, speed(bottom - py)); moved = true; }
+      }
+      if (moved) { const t = targetAt(px, py); setDrag((d) => (d && d.over !== t ? { ...d, over: t } : d)); }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
     const up = () => {
       const d = dragRef.current;
       setDrag(null);
@@ -38,6 +63,7 @@ export function useLongPressDrag(onDrop: (id: string, target: string) => void, e
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       document.removeEventListener("touchmove", block);
+      cancelAnimationFrame(raf);
     };
   }, [!!drag]);
 

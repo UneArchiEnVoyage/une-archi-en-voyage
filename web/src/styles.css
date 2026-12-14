@@ -1176,3 +1176,21 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-hsl button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
 .pe-hsl button.on { border-color: #F7EFEA; transform: scale(1.12); }
 .pe-erase { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+
+/* À trier : aperçu du feed (blocs de 9 cases) pour composer les couvertures */
+.vfeed { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.vfeed::-webkit-scrollbar { display: none; }
+.vfeed-bloc { flex: none; display: grid; gap: 6px; align-content: start; }
+.vfeed-h { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 2px; border: 0; border-radius: 10px; background: none; font: italic 500 15px var(--serif); color: var(--ink); white-space: nowrap; cursor: pointer; }
+.vfeed-h .vtri-arrow { width: 16px; height: 16px; font-size: 16px; }
+.vfeed-bloc.closed .vtri-arrow { transform: rotate(0deg); }
+.vfeed-h.over { background: #F3E6E0; outline: 2px dashed var(--accent); }
+.vfeed-grid { display: grid; grid-template-columns: repeat(3, 40px); grid-auto-rows: 50px; gap: 2px; }
+.vfeed-cell { position: relative; width: 100%; height: 100%; min-width: 0; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #EFE3DC; cursor: pointer; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .12s, box-shadow .12s; }
+.vfeed-cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vfeed-cell.empty { background: none; border: 1px dashed var(--sand); color: var(--muted); }
+.vfeed-cell.empty small { font-size: 10px; }
+.vrac-posts.armed .vfeed-cell.empty { border-color: var(--accent); }
+.vfeed-cell.over { box-shadow: 0 0 0 2.5px var(--accent); transform: scale(1.12); z-index: 2; }
+.vfeed-cell.lifted { opacity: .3; }
+.vfeed-cell .feed-multi { position: absolute; top: 3px; right: 3px; transform: scale(.7); }

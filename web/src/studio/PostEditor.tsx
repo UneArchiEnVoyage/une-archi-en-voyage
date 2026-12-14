@@ -109,6 +109,7 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
               <div className="photo-tools">
                 <button onClick={() => movePhoto(i, -1)} aria-label="Avancer">‹</button>
                 <button onClick={() => setRetouching(i)} aria-label="Retoucher">✎</button>
+                {i > 0 && <button onClick={() => set({ photos: [url, ...photos.filter((u) => u !== url)] })} aria-label="Mettre en couverture" title="Mettre en couverture">★</button>}
                 <button onClick={() => set({ photos: photos.filter((u) => u !== url) })} aria-label="Remettre dans À trier" title="Remettre dans « À trier »">×</button>
                 <button onClick={() => movePhoto(i, 1)} aria-label="Reculer">›</button>
               </div>

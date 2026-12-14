@@ -10,6 +10,7 @@ import { Photo } from "./Photo";
 import { PhotoViewer } from "./PhotoViewer";
 import { layoutBloc } from "./Feed";
 import { useLongPressDrag } from "./useLongPressDrag";
+import { returnToTrier } from "./vracOrigin";
 import type { Bloc, Post } from "./model";
 
 type V = { id: string; ref: string; bloc_id?: string | null; position?: number | null; created_at?: string; post_id?: string | null; taken_at?: string | null };
@@ -161,17 +162,87 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     place(chosen.map((v) => v.id), sec, after?.id ?? null, `${chosen.length} photos regroupées`);
   }
 
-  // ───── Posts du feed (cibles) ─────
-  const targets = useMemo<Target[]>(() => {
-    const out: Target[] = [];
-    const live = posts.filter((p) => p.status !== "publie");
-    orderedBlocs.forEach((b, i) => {
-      const { cells, num } = layoutBloc(live.filter((p) => p.bloc_id === b.id));
-      [...cells].reverse().forEach((p) => { if (p) out.push({ p, label: `Bloc ${i + 1} · n°${num.get(p.id) || "–"}` }); });
+  // ───── Aperçu du feed : chaque bloc avec ses 9 cases (vides ou non), cibles des photos ─────
+  const live = useMemo(() => posts.filter((p) => p.status !== "publie"), [posts]);
+  const feedBlocs = useMemo(() => orderedBlocs.map((b, i) => {
+    const { cells, num } = layoutBloc(live.filter((p) => p.bloc_id === b.id));
+    return { bloc: b, index: i + 1, label: sections.find((x) => x.id === b.id)?.label ?? `Bloc ${i + 1}`, cells, num };
+  }), [orderedBlocs, live, sections]);
+  const looseTargets = useMemo(() => live.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)), [live, blocs]);
+  const findPost = (id: string) => posts.find((p) => p.id === id);
+  const cellOf = (p: Post): { bloc: string | null; pos: number | null } => {
+    const fb = feedBlocs.find((f) => f.bloc.id === p.bloc_id);
+    return { bloc: p.bloc_id ?? null, pos: fb?.num.get(p.id) || (p.position ?? null) };
+  };
+  const nameOf = (p: Post) => p.slot_label || p.title || "le post";
+
+  // Photo(s) déposée(s) sur une case vide : la publication est créée, la photo en est la couverture
+  async function createAt(ids: string[], blocId: string, pos: number) {
+    const rows = gallery.filter((v) => ids.includes(v.id));
+    if (!rows.length) return;
+    const { data, error } = await supabase.from("posts").insert({
+      destination_id: destId, bloc_id: blocId, position: pos, photos: rows.map((r) => r.ref),
+      format: rows.length > 1 ? "carrousel" : "photo", status: "a_preparer",
+    }).select("*").single();
+    if (error || !data) { alert("La publication n'a pas pu être créée. Réessayez."); return; }
+    const post = data as Post;
+    await supabase.from("vrac_photos").update({ post_id: post.id }).in("id", rows.map((r) => r.id));
+    setItems((x) => (x ?? []).map((i) => (ids.includes(i.id) ? { ...i, post_id: post.id } : i)));
+    setSel([]);
+    offerUndo({
+      label: `Couverture placée (${post.slot_label || `case ${10 - pos}`})`,
+      run: async () => { await supabase.from("vrac_photos").update({ post_id: null }).in("id", rows.map((r) => r.id)); await supabase.from("posts").delete().eq("id", post.id); },
     });
-    live.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)).forEach((p) => out.push({ p, label: "À ranger" }));
-    return out;
-  }, [posts, blocs, orderedBlocs]);
+  }
+  // Photo(s) déposée(s) sur une couverture existante : nouvelle couverture (l'ancienne reste dans le carrousel ou retourne dans « À trier »)
+  const [coverDrop, setCoverDrop] = useState<{ ids: string[]; post: Post } | null>(null);
+  async function setCover(ids: string[], post: Post, keepOld: boolean) {
+    setCoverDrop(null);
+    const rows = gallery.filter((v) => ids.includes(v.id));
+    if (!rows.length) return;
+    const prev = post.photos ?? [];
+    const refs = rows.map((r) => r.ref);
+    const old = prev[0];
+    const next = keepOld ? [...refs, ...prev] : [...refs, ...prev.slice(1)];
+    const { error } = await supabase.from("posts").update({ photos: next, format: next.length > 1 ? "carrousel" : post.format }).eq("id", post.id);
+    if (error) { alert("La couverture n'a pas pu être changée. Réessayez."); return; }
+    await supabase.from("vrac_photos").update({ post_id: post.id }).in("id", rows.map((r) => r.id));
+    if (!keepOld && old) await returnToTrier(post.id, [old], destId, post.bloc_id);
+    setItems((x) => (x ?? []).map((i) => (ids.includes(i.id) ? { ...i, post_id: post.id } : i)));
+    setSel([]); load();
+    offerUndo({
+      label: `Nouvelle couverture pour « ${nameOf(post)} »`,
+      run: async () => {
+        await supabase.from("posts").update({ photos: prev, format: post.format }).eq("id", post.id);
+        await supabase.from("vrac_photos").update({ post_id: null }).in("id", rows.map((r) => r.id));
+        if (!keepOld && old) await supabase.from("vrac_photos").update({ post_id: post.id }).eq("ref", old).eq("destination_id", destId).is("post_id", null);
+      },
+    });
+  }
+  // Déplacer une publication entière (toutes ses informations) vers une case, ou l'intervertir avec une autre
+  async function movePost(id: string, target: string) {
+    const a = findPost(id); if (!a) return;
+    const from = cellOf(a);
+    if (target.startsWith("cell:")) {
+      const [, bloc, pos] = target.split(":");
+      await supabase.from("posts").update({ bloc_id: bloc, position: Number(pos) }).eq("id", id);
+      offerUndo({ label: "Publication déplacée", run: async () => { await supabase.from("posts").update({ bloc_id: from.bloc, position: from.pos ?? a.position }).eq("id", id); } });
+      return;
+    }
+    if (target.startsWith("post:")) {
+      const b = findPost(target.slice(5)); if (!b || b.id === a.id) return;
+      const to = cellOf(b);
+      await supabase.from("posts").update({ bloc_id: to.bloc, position: to.pos ?? b.position }).eq("id", a.id);
+      await supabase.from("posts").update({ bloc_id: from.bloc, position: from.pos ?? a.position }).eq("id", b.id);
+      offerUndo({
+        label: "Publications interverties",
+        run: async () => {
+          await supabase.from("posts").update({ bloc_id: from.bloc, position: from.pos ?? a.position }).eq("id", a.id);
+          await supabase.from("posts").update({ bloc_id: to.bloc, position: to.pos ?? b.position }).eq("id", b.id);
+        },
+      });
+    }
+  }
 
   // ───── Importer (dans une section précise), sans perdre sa place dans la page ─────
   async function add(files: FileList | null, sectionId: string) {
@@ -285,6 +356,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
   // ───── Glisser-déposer ─────
   const { drag, handlers, wasDrag } = useLongPressDrag((id, target) => {
+    if (id.startsWith("P:")) { movePost(id.slice(2), target); return; }
     const ids = sel.includes(id) ? gallery.filter((v) => sel.includes(v.id)).map((v) => v.id) : [id];
     if (target.startsWith("album:")) { moveToSection(ids, target.slice(6)); return; }
     if (target.startsWith("end:")) { moveToSection(ids, target.slice(4)); return; }
@@ -293,14 +365,14 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
       if (tgt) place(ids, secOf(tgt), tgt.id, ids.length > 1 ? `${ids.length} photos déplacées` : "Photo déplacée");
       return;
     }
-    const t = targets.find((x) => x.p.id === target);
-    if (t) send(ids, t);
+    if (target.startsWith("cell:")) { const [, bloc, pos] = target.split(":"); createAt(ids, bloc, Number(pos)); return; }
+    if (target.startsWith("post:")) { const post = findPost(target.slice(5)); if (post) setCoverDrop({ ids, post }); }
   });
   // Section repliée survolée pendant un glisser : elle s'ouvre après un court instant
   useEffect(() => {
     const over = drag?.over;
-    if (!over?.startsWith("album:")) return;
-    const id = over.slice(6);
+    if (!over?.startsWith("album:") && !over?.startsWith("fbloc:")) return;
+    const id = over.startsWith("fbloc:") ? `feed:${over.slice(6)}` : over.slice(6);
     if (!closed.includes(id)) return;
     const t = window.setTimeout(() => setSectionClosed(id, false), 700);
     return () => clearTimeout(t);
@@ -329,7 +401,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const [moveTo, setMoveTo] = useState(false);
-  const dragItem = drag ? (items ?? []).find((i) => i.id === drag.id) : null;
+  const dragItem = drag ? (items ?? []).find((i) => i.id === drag.id) ?? (drag.id.startsWith("P:") ? (() => { const p = findPost(drag.id.slice(2)); return p ? { id: drag.id, ref: p.photos[0] ?? "" } : null; })() : null) : null;
   const n = visible.length;
   const allIds = gallery.map((v) => v.id);
   const openViewer = (v: V) => setViewer(gallery.findIndex((x) => x.id === v.id));
@@ -356,7 +428,8 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     </label>
   );
 
-  const help = drag ? "Lâchez sur une section, entre deux photos, ou sur un post"
+  const help = drag?.id.startsWith("P:") ? "Lâchez sur une autre case pour déplacer ou intervertir la publication"
+    : drag ? "Lâchez sur une case du feed (couverture), une section, ou entre deux photos"
     : selMode ? (sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} choisie${sel.length > 1 ? "s" : ""} : touchez une section ou un post pour ${sel.length > 1 ? "les y" : "l'y"} mettre` : "Touchez les photos à choisir")
     : `${n} photo${n > 1 ? "s" : ""} · toucher pour voir en grand · appui long pour déplacer`;
 
@@ -377,7 +450,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
       {!missing && items && (n > 0 || undo) && (
         <div className="vrac">
-          <div className={`vrac-posts ${sel.length || drag ? "armed" : ""}`}>
+          <div className={`vrac-posts ${sel.length || drag ? "armed" : ""}`} data-sticky>
             <div className={`vrac-albums ${sel.length || drag ? "armed" : ""}`}>
               {sections.map((s) => (
                 <button key={s.id} data-drop={`album:${s.id}`} className={drag?.over === `album:${s.id}` ? "over" : ""}
@@ -391,18 +464,55 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
               <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
                 onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
             </div>
-            {targets.length > 0 && (
-              <div className="vrac-strip">
-                {targets.map((t) => (
-                  <button key={t.p.id} data-drop={t.p.id} className={`vrac-post ${drag?.over === t.p.id ? "over" : ""}`}
-                    onClick={() => (sel.length ? send(sel, t) : onOpenPost(t.p))}>
-                    <span className="vrac-cover">{t.p.photos[0] ? <Photo src={t.p.photos[0]} /> : <small>Couverture</small>}</span>
-                    <b>{t.p.slot_label || t.p.title || t.label}</b>
-                    <small>{t.p.photos.length} photo{t.p.photos.length > 1 ? "s" : ""}</small>
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="vfeed" data-hscroll>
+              {feedBlocs.map((fb) => {
+                const open = !closed.includes(`feed:${fb.bloc.id}`);
+                return (
+                  <div key={fb.bloc.id} className={`vfeed-bloc ${open ? "" : "closed"}`}>
+                    <button className={`vfeed-h ${drag?.over === `fbloc:${fb.bloc.id}` ? "over" : ""}`} data-drop={`fbloc:${fb.bloc.id}`}
+                      onClick={() => setSectionClosed(`feed:${fb.bloc.id}`, open)}>
+                      <span className="vtri-arrow" aria-hidden>›</span>{fb.label}
+                    </button>
+                    {open && (
+                      <div className="vfeed-grid">
+                        {fb.cells.slice(0, 9).map((p, d) => {
+                          const pos = 9 - d;
+                          if (!p) {
+                            const key = `cell:${fb.bloc.id}:${pos}`;
+                            return <button key={key} data-drop={key} className={`vfeed-cell empty ${drag?.over === key ? "over" : ""}`}
+                              onClick={() => (sel.length ? createAt(sel, fb.bloc.id, pos) : onOpenPost({ bloc_id: fb.bloc.id, destination_id: destId, position: pos, slot_label: `Bloc ${fb.index} – Post ${d + 1}` }))}
+                              aria-label={`Bloc ${fb.index} – Post ${d + 1}`}><small>{d + 1}</small></button>;
+                          }
+                          const key = `post:${p.id}`;
+                          return (
+                            <button key={p.id} data-drop={key} {...handlers(`P:${p.id}`)}
+                              className={`vfeed-cell ${drag?.over === key && drag.id !== `P:${p.id}` ? "over" : ""} ${drag?.id === `P:${p.id}` ? "lifted" : ""}`}
+                              onClick={() => { if (wasDrag()) return; if (sel.length) setCoverDrop({ ids: sel, post: p }); else onOpenPost(p); }}
+                              aria-label={p.slot_label || `Post ${d + 1}`}>
+                              <Photo src={p.photos[0]} />
+                              {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {looseTargets.length > 0 && (
+                <div className="vfeed-bloc">
+                  <span className="vfeed-h">À ranger</span>
+                  <div className="vfeed-grid">
+                    {looseTargets.map((p) => (
+                      <button key={p.id} data-drop={`post:${p.id}`} className={`vfeed-cell ${drag?.over === `post:${p.id}` ? "over" : ""}`}
+                        onClick={() => (sel.length ? setCoverDrop({ ids: sel, post: p }) : onOpenPost(p))}>
+                        <Photo src={p.photos[0]} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {sections.map((s) => {
@@ -470,6 +580,20 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
         <div className="vrac-ghost" style={{ left: drag.x, top: drag.y }}>
           <Photo src={dragItem.ref} />
           {sel.includes(dragItem.id) && sel.length > 1 && <span className="vrac-n">{sel.length}</span>}
+        </div>
+      )}
+      {coverDrop && (
+        <div className="modal-backdrop" onClick={() => setCoverDrop(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>{nameOf(coverDrop.post)}</h2>
+            <p className="hint">{coverDrop.ids.length > 1 ? `${coverDrop.ids.length} photos` : "La photo"} : que voulez-vous faire ?</p>
+            <div className="vrac-dest">
+              <button className="btn ghost" onClick={() => setCover(coverDrop.ids, coverDrop.post, true)}>Nouvelle couverture<small>l'ancienne couverture reste dans le carrousel</small></button>
+              <button className="btn ghost" onClick={() => setCover(coverDrop.ids, coverDrop.post, false)}>Nouvelle couverture<small>l'ancienne couverture retourne dans « À trier »</small></button>
+              <button className="btn ghost" onClick={() => { const c = coverDrop; setCoverDrop(null); send(c.ids, { p: c.post, label: nameOf(c.post) }); }}>Ajouter au carrousel<small>derrière la couverture actuelle</small></button>
+            </div>
+            <div className="actions"><span className="grow" /><button className="btn ghost" onClick={() => setCoverDrop(null)}>Annuler</button></div>
+          </div>
         </div>
       )}
       {moveTo && (

@@ -378,7 +378,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
                 <li key={key} data-key={key} className={`feed-slot ${drag?.over === key ? "over" : ""}`}>
                   <button onClick={() => reorder ? tapInReorder(key) : onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter ${slotName}`}>
                     <Icon name="plus" size={18} />
-                    <small>{slotName}</small>
+                    <small>{10 - c.num}</small>
                   </button>
                 </li>
               );

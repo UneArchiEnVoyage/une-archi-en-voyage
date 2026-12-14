@@ -563,7 +563,7 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
         ) : (
           <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter Bloc ${num} – Post ${d + 1}`}
             onClick={() => onOpenPost({ bloc_id: bloc.id, destination_id: destId, position: 9 - d, slot_label: `Bloc ${num} – Post ${d + 1}` })}>
-            <Icon name="plus" size={16} /><small>Bloc {num} – Post {d + 1}</small>
+            <Icon name="plus" size={16} /><small>{d + 1}</small>
           </button>
         ))}
       </div>
