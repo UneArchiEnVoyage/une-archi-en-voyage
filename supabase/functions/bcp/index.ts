@@ -537,6 +537,35 @@ const tools: Tool[] = [
       return { ok: true };
     },
   },
+  {
+    name: "voir_photos", title: "Voir les miniatures des photos", write: false,
+    description: "Donne les photos d'À trier (ou d'une destination) avec une miniature (≈ 400 px) à regarder, sous forme de lien temporaire valable 10 minutes. Les originaux restent privés et ne sont jamais donnés. Une photo seulement présente sur l'iPhone, pas encore envoyée dans le cloud, n'a pas de miniature : le statut l'indique.",
+    inputSchema: obj({
+      destination: { type: "string", description: "Nom de la destination (facultatif)" },
+      limite: { type: "integer", description: "Nombre de photos (20 par défaut, 40 au maximum)" },
+    }),
+    async run(uid, a) {
+      const destId = await destinationId(uid, a.destination);
+      let q = db.from("vrac_photos").select("id,destination_id,bloc_id,position,post_id,taken_at,ref")
+        .eq("user_id", uid).order("position", { ascending: true }).limit(Math.min(Number(a.limite) || 20, 40));
+      if (destId) q = q.eq("destination_id", destId);
+      const { data, error } = await q;
+      if (error) throw error;
+      const photos = [];
+      for (const r of data ?? []) {
+        let miniature: string | null = null;
+        let statut: string;
+        if (typeof r.ref === "string" && r.ref.startsWith("cloud:")) {
+          const thumb = r.ref.slice("cloud:".length).replace(/\.jpg$/, "_t.jpg");
+          const { data: s, error: e } = await db.storage.from("prive").createSignedUrl(thumb, 600);
+          if (s?.signedUrl && !e) { miniature = s.signedUrl; statut = "miniature prête (lien valable 10 min)"; }
+          else statut = "pas encore de miniature : ouvrir l'appli sur l'iPhone une fois";
+        } else statut = "sur l'iPhone seulement, pas encore envoyée dans le cloud";
+        photos.push({ id: r.id, destination_id: r.destination_id, bloc_id: r.bloc_id, position: r.position, post_id: r.post_id, taken_at: r.taken_at, statut, miniature });
+      }
+      return { total: photos.length, photos };
+    },
+  },
   /* ───── Suppressions (à la demande de Maëlig) ───── */
   ...([
     ["supprimer_post", "Supprimer un post", "posts", "Supprime définitivement un post (ses photos restent sur l'iPhone)."],
@@ -572,7 +601,7 @@ const INSTRUCTIONS =
   "« itineraire » (une étape par lieu, avec jour, heure, plan beau/pluie, note et idée de prise de vue) plutôt que du texte dans les notes. " +
   "Publications : chaque post a une numérotation automatique « Bloc N – Post M » (champ slot_label / numero), calculée selon sa position réelle et mise à jour seule à chaque déplacement ; ne jamais l'écrire dans le titre, qui est un titre personnalisé facultatif. " +
   "Itinéraire : une étape a aussi catégorie, durée, tarif par personne et devise, horaires d'ouverture, site, lien et statut de réservation, trajet vers l'étape suivante (travel) et photos. Déplacer une étape = modifier son jour (day) et sa position ; la dupliquer = la créer à nouveau dans un autre plan ou jour. " +
-  "À trier (a_trier) : chaque photo a une section de pré-tri (bloc_id ; vide = « Non classées ») et une place libre (position). Une photo placée dans un post garde sa ligne avec post_id rempli : elle est alors masquée dans À trier ; vider post_id (et retirer la photo du post) la remet exactement à sa place. Ne jamais supprimer une photo pour la « déplacer ». " +
+  "À trier (a_trier) : chaque photo a une section de pré-tri (bloc_id ; vide = « Non classées ») et une place libre (position). Une photo placée dans un post garde sa ligne avec post_id rempli : elle est alors masquée dans À trier ; vider post_id (et retirer la photo du post) la remet exactement à sa place. Ne jamais supprimer une photo pour la « déplacer ». Pour voir les photos, utiliser voir_photos : elle donne des miniatures à regarder avec un lien temporaire (10 min) ; les originaux ne sont jamais transmis. " +
   "Retouches : la rubrique retouches garde, pour chaque photo retouchée dans l'appli, l'original (toujours conservé) et les réglages ; presets_photo contient les réglages favoris de Maëlig. Ne pas modifier current_ref/original_ref à la main. " +
   "Mood board : chaque inspiration (rubrique mood_board) peut avoir plusieurs catégories (category_ids, identifiants de categories_mood_board ; category_id = la première), une taille et un cadre de vignette (tile_size, frame, focal_x/focal_y), des idées photo (shot, framing, angle) et vidéo (video_idea, movement, reel_concept), des lieux associés (lieux), un moment et une météo idéals, et peut être reliée à une étape (stop_id). " +
   "Réservations (rubrique reservations) et budget (rubrique budget, lignes prevu ou reel, taux de conversion vers l'euro) sont reliables aux étapes ; une réservation ne compte dans le budget que via une ligne liée (reservation_id). " +

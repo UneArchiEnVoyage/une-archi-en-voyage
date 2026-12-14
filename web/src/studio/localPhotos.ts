@@ -81,6 +81,7 @@ export async function savePhoto(file: File): Promise<string> {
   const big = await shrink(file, 2048, 0.9).catch(() => null);
   const preview = await shrink(file, 1200, 0.82).catch(() => null);
   const cloud = big ? await upload(big).catch(() => null) : null;
+  if (cloud && big) await makeThumb(cloud, big).catch(() => undefined);
   const ref = cloud ?? LOCAL + newId();
   await idbPut(keyOf(ref), original);
   if (preview) await idbPut(keyOf(ref) + ":p", preview);
@@ -91,7 +92,33 @@ export async function savePhoto(file: File): Promise<string> {
 export async function deletePhoto(ref: string) {
   await idbDel(keyOf(ref));
   await idbDel(keyOf(ref) + ":p");
-  if (isCloud(ref)) await supabase.storage.from(BUCKET).remove([ref.slice(CLOUD.length)]).catch(() => undefined);
+  if (isCloud(ref)) await supabase.storage.from(BUCKET).remove([ref.slice(CLOUD.length), thumbPath(ref)]).catch(() => undefined);
+}
+
+/* ───── Miniatures pour le connecteur (≈ 400 px, à côté de la copie en ligne) ───── */
+const thumbPath = (cloud: string) => cloud.slice(CLOUD.length).replace(/\.jpg$/, "_t.jpg");
+
+async function makeThumb(cloud: string, src: Blob): Promise<void> {
+  const small = await shrink(src, 400, 0.8).catch(() => null);
+  if (!small) return;
+  await supabase.storage.from(BUCKET).upload(thumbPath(cloud), small, { contentType: "image/jpeg", upsert: true });
+}
+
+/** Complète les miniatures manquantes des photos déjà en ligne (une seule fois par photo). */
+async function syncThumbs(): Promise<number> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) return 0;
+  const uid = u.user.id;
+  const { data: files } = await supabase.storage.from(BUCKET).list(uid, { limit: 2000 });
+  const names = new Set((files ?? []).map((f) => f.name));
+  let n = 0;
+  for (const f of files ?? []) {
+    if (!f.name.endsWith(".jpg") || f.name.endsWith("_t.jpg") || names.has(f.name.replace(/\.jpg$/, "_t.jpg"))) continue;
+    const { data: s } = await supabase.storage.from(BUCKET).createSignedUrl(`${uid}/${f.name}`, 300);
+    const src = s?.signedUrl ? await fetch(s.signedUrl).then((r) => (r.ok ? r.blob() : null)).catch(() => null) : null;
+    if (src) { await makeThumb(`${CLOUD}${uid}/${f.name}`, src).catch(() => undefined); n++; }
+  }
+  return n;
 }
 
 /* ───── Liens signés (valables 6 h), mis en cache ───── */
@@ -219,6 +246,7 @@ export async function syncLocalPhotos(): Promise<number> {
   if (syncing) return 0;
   syncing = true;
   let moved = 0;
+  void syncThumbs().catch(() => undefined);
   try {
     const map = new Map<string, string>();
     const toCloud = async (ref: string): Promise<string | null> => {
@@ -229,6 +257,7 @@ export async function syncLocalPhotos(): Promise<number> {
       const big = await shrink(blob, 2048, 0.9).catch(() => blob);
       const cloud = await upload(big);
       if (!cloud) return null;
+      await makeThumb(cloud, big).catch(() => undefined);
       await idbPut(cloud, blob);
       const prev = await idbGet(keyOf(ref) + ":p");
       if (prev) await idbPut(cloud + ":p", prev);
