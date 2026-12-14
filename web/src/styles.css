@@ -1104,3 +1104,30 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vrac-help { min-height: 2.9em; }
 .vrac-plus { display: grid; place-items: center; align-content: center; gap: 2px; background: none !important; border: 1.5px dashed var(--sand) !important; color: var(--accent); cursor: pointer; }
 .vrac-plus small { font-size: 10.5px; color: var(--muted); }
+
+/* Retouche — recadrage, presets, annulation */
+.pe-top-mid { display: flex; align-items: center; gap: 10px; }
+.pe-icon { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #4a3034; background: none; color: #F7EFEA; font-size: 16px; cursor: pointer; }
+.pe-icon:disabled { opacity: .35; }
+.pe-frame { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 24px); max-height: calc(100% - 34px); }
+.pe-stage .pe-frame canvas { position: static; display: block; width: 100%; height: 100%; max-width: none; max-height: none; }
+.pe-crop { position: absolute; inset: 0; pointer-events: none; }
+.pe-crop-rect { position: absolute; border: 1.5px solid #F7EFEA; box-shadow: 0 0 0 9999px rgba(20, 8, 10, .55); pointer-events: auto; touch-action: none; cursor: move;
+  background-image: linear-gradient(to right, transparent 33%, rgba(247,239,234,.35) 33%, rgba(247,239,234,.35) calc(33% + 1px), transparent calc(33% + 1px), transparent 66%, rgba(247,239,234,.35) 66%, rgba(247,239,234,.35) calc(66% + 1px), transparent calc(66% + 1px)),
+    linear-gradient(to bottom, transparent 33%, rgba(247,239,234,.35) 33%, rgba(247,239,234,.35) calc(33% + 1px), transparent calc(33% + 1px), transparent 66%, rgba(247,239,234,.35) 66%, rgba(247,239,234,.35) calc(66% + 1px), transparent calc(66% + 1px)); }
+.pe-h { position: absolute; width: 26px; height: 26px; border: 3px solid #F7EFEA; touch-action: none; }
+.pe-h.tl { left: -4px; top: -4px; border-right: 0; border-bottom: 0; cursor: nwse-resize; }
+.pe-h.tr { right: -4px; top: -4px; border-left: 0; border-bottom: 0; cursor: nesw-resize; }
+.pe-h.bl { left: -4px; bottom: -4px; border-right: 0; border-top: 0; cursor: nesw-resize; }
+.pe-h.br { right: -4px; bottom: -4px; border-left: 0; border-top: 0; cursor: nwse-resize; }
+.pe-formats { grid-template-columns: repeat(3, 1fr); }
+.pe-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.pe-row .btn.ghost { color: #F7EFEA; border-color: #4a3034; }
+.pe-small { font-size: 12px; color: #b9a39c; text-align: center; margin: 0; }
+.pe-note { color: #e8d9d3; }
+.pe-preset-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+.pe-preset { display: inline-flex; border: 1px solid #4a3034; border-radius: 999px; overflow: hidden; }
+.pe-preset button { background: none; border: 0; color: #F7EFEA; font: 500 12.5px var(--sans); padding: 7px 12px; cursor: pointer; }
+.pe-preset .x { padding: 7px 10px; color: #b9a39c; border-left: 1px solid #4a3034; }
+.pe-foot { gap: 18px; }
+.pe-panel { max-height: 46vh; overflow-y: auto; }

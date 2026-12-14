@@ -1,185 +1,384 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { photoFile } from "./localPhotos";
+import { supabase } from "../supabase";
+import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
+import { editOf, replaceRefEverywhere, type EditRow } from "./photoRefs";
 
 /*
- * Atelier de retouche intégré : tout se fait dans l'appli, rien n'est envoyé vers une autre application,
- * donc aucune copie. Rendu par la carte graphique (WebGL) : aperçu instantané, export en haute définition.
+ * Atelier de retouche intégré, NON DESTRUCTIF.
+ * - L'original n'est jamais effacé : la retouche est toujours recalculée à partir de lui.
+ * - Les réglages sont mémorisés (table photo_edits) : on peut rouvrir, ajuster, ou restaurer l'original.
+ * - La photo retouchée remplace l'ancienne partout où elle sert (À trier, posts, carrousels…), sans doublon.
+ * Rendu par la carte graphique (WebGL) : aperçu instantané, export en haute définition.
  */
 
-export type Adjust = { exposure: number; contrast: number; saturation: number; temperature: number; highlights: number; shadows: number; vertical: number; horizontal: number; rotate: number; format: "orig" | "4:5" | "1:1" | "16:9" };
-const ZERO: Adjust = { exposure: 0, contrast: 0, saturation: 0, temperature: 0, highlights: 0, shadows: 0, vertical: 0, horizontal: 0, rotate: 0, format: "orig" };
+export type Crop = { x: number; y: number; w: number; h: number };
+export type Adjust = {
+  exposure: number; brightness: number; contrast: number; highlights: number; shadows: number; whites: number; blacks: number;
+  saturation: number; vibrance: number; temperature: number; tint: number; sharpness: number;
+  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "1:1" | "16:9" | "9:16"; crop: Crop;
+};
+export const ZERO: Adjust = {
+  exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 0, vibrance: 0, temperature: 0, tint: 0, sharpness: 0,
+  vertical: 0, horizontal: 0, rotate: 0, rot90: 0, ratio: "orig", crop: { x: 0, y: 0, w: 1, h: 1 },
+};
+const LOOK_KEYS = ["exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks", "saturation", "vibrance", "temperature", "tint", "sharpness"] as const;
+export const lookOf = (a: Partial<Adjust>) => Object.fromEntries(LOOK_KEYS.map((k) => [k, Number(a[k] ?? 0)])) as Partial<Adjust>;
+export const withDefaults = (a: Partial<Adjust> | null | undefined): Adjust => ({ ...ZERO, ...(a ?? {}), crop: { ...ZERO.crop, ...((a?.crop as Crop) ?? {}) } });
 
-const SLIDERS: { group: string; items: { k: keyof Adjust; label: string; min: number; max: number }[] }[] = [
-  { group: "Lumière", items: [
-    { k: "exposure", label: "Exposition", min: -100, max: 100 }, { k: "contrast", label: "Contraste", min: -100, max: 100 },
-    { k: "highlights", label: "Hautes lumières", min: -100, max: 100 }, { k: "shadows", label: "Ombres", min: -100, max: 100 },
+type S = { k: keyof Adjust; label: string; min?: number; max?: number };
+const GROUPS: { id: string; label: string; items: S[] }[] = [
+  { id: "light", label: "Lumière", items: [
+    { k: "exposure", label: "Exposition" }, { k: "brightness", label: "Luminosité" }, { k: "contrast", label: "Contraste" },
+    { k: "highlights", label: "Hautes lumières" }, { k: "shadows", label: "Ombres" }, { k: "whites", label: "Blancs" }, { k: "blacks", label: "Noirs" },
   ] },
-  { group: "Couleur", items: [
-    { k: "temperature", label: "Température", min: -100, max: 100 }, { k: "saturation", label: "Saturation", min: -100, max: 100 },
+  { id: "color", label: "Couleur", items: [
+    { k: "temperature", label: "Température" }, { k: "tint", label: "Teinte" }, { k: "vibrance", label: "Vibrance" }, { k: "saturation", label: "Saturation" },
   ] },
-  { group: "Géométrie", items: [
-    { k: "vertical", label: "Perspective verticale", min: -100, max: 100 }, { k: "horizontal", label: "Perspective horizontale", min: -100, max: 100 },
-    { k: "rotate", label: "Redresser", min: -100, max: 100 },
+  { id: "detail", label: "Détails", items: [{ k: "sharpness", label: "Netteté", min: 0, max: 100 }] },
+  { id: "geo", label: "Perspective", items: [
+    { k: "vertical", label: "Perspective verticale" }, { k: "horizontal", label: "Perspective horizontale" }, { k: "rotate", label: "Redresser l'horizon" },
   ] },
 ];
 
 const VS = `attribute vec2 p; varying vec2 v; void main(){ v = p; gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision highp float;
-varying vec2 v; uniform sampler2D img; uniform float srcAspect, outAspect, kx, ky, rot, zoom;
-uniform float exposure, contrast, saturation, temperature, highlights, shadows;
+varying vec2 v; uniform sampler2D img; uniform vec2 texel;
+uniform float va, kx, ky, rot, zoom, rot90; uniform vec4 crop;
+uniform float exposure, brightness, contrast, highlights, shadows, whites, blacks, saturation, vibrance, temperature, tint, sharp;
+vec3 tap(vec2 u){ return texture2D(img, u).rgb; }
 void main(){
-  // Coordonnées de sortie (y vers le haut), en unités « hauteur = 2 »
-  vec2 o = vec2(v.x * outAspect, v.y) / zoom;
+  // Case de sortie → position dans le cadre complet (avant recadrage), y vers le bas
+  vec2 f = vec2(crop.x + (v.x * 0.5 + 0.5) * crop.z, crop.y + (0.5 - v.y * 0.5) * crop.w);
+  vec2 o = vec2((f.x * 2.0 - 1.0) * va, 1.0 - f.y * 2.0) / zoom;
   float c = cos(rot), s = sin(rot);
   o = vec2(c * o.x - s * o.y, s * o.x + c * o.y);
-  // Perspective : redresse les verticales (ky) ou les horizontales (kx)
   float z = 1.0 + ky * o.y + kx * o.x;
   vec2 q = o / z;
-  vec2 uv = vec2(q.x / srcAspect * 0.5 + 0.5, 0.5 - q.y * 0.5);
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.97, 0.94, 0.92, 1.0); return; }
-  vec3 col = texture2D(img, uv).rgb;
+  vec2 u = vec2(q.x / va * 0.5 + 0.5, 0.5 - q.y * 0.5);
+  if (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) { gl_FragColor = vec4(0.97, 0.94, 0.92, 1.0); return; }
+  // Rotation par quart de tour
+  vec2 r = u;
+  if (rot90 > 0.5 && rot90 < 1.5) r = vec2(u.y, 1.0 - u.x);
+  else if (rot90 > 1.5 && rot90 < 2.5) r = vec2(1.0 - u.x, 1.0 - u.y);
+  else if (rot90 > 2.5) r = vec2(1.0 - u.y, u.x);
+  vec3 col = tap(r);
+  if (sharp > 0.0) {
+    vec3 blur = (tap(r + vec2(texel.x, 0.0)) + tap(r - vec2(texel.x, 0.0)) + tap(r + vec2(0.0, texel.y)) + tap(r - vec2(0.0, texel.y))) * 0.25;
+    col += (col - blur) * sharp * 2.0;
+  }
   col *= pow(2.0, exposure);
+  col = pow(max(col, 0.0), vec3(1.0 / (1.0 + brightness * 0.6)));
+  float lo = -blacks * 0.12, hi = 1.0 - whites * 0.18;
+  col = (col - lo) / max(hi - lo, 0.05);
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col += shadows * 0.35 * (1.0 - smoothstep(0.0, 0.5, l)) * (1.0 - l);
   col += highlights * 0.35 * smoothstep(0.5, 1.0, l) * l;
   col = (col - 0.5) * (1.0 + contrast) + 0.5;
   col += vec3(temperature * 0.08, temperature * 0.01, -temperature * 0.08);
+  col += vec3(tint * 0.04, -tint * 0.06, tint * 0.04);
   l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(l), col, 1.0 + saturation);
+  float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));
+  float sat = mx - mn;
+  col = mix(vec3(l), col, 1.0 + saturation + vibrance * (1.0 - clamp(sat * 1.5, 0.0, 1.0)));
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
-function outAspectOf(a: Adjust, srcAspect: number) { return a.format === "4:5" ? 0.8 : a.format === "1:1" ? 1 : a.format === "16:9" ? 16 / 9 : srcAspect; }
+const RATIOS: Record<Exclude<Adjust["ratio"], "free" | "orig">, number> = { "4:5": 0.8, "1:1": 1, "16:9": 16 / 9, "9:16": 9 / 16 };
+const srcAspectOf = (bmp: { width: number; height: number }, a: Adjust) => { const sa = bmp.width / bmp.height; return a.rot90 % 2 ? 1 / sa : sa; };
+export function outAspect(bmp: { width: number; height: number }, a: Adjust) { return srcAspectOf(bmp, a) * a.crop.w / a.crop.h; }
 
-/** Dessine l'image retouchée dans `canvas` (taille déjà fixée). */
-function render(canvas: HTMLCanvasElement, bmp: ImageBitmap | HTMLImageElement, a: Adjust) {
-  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false }) as WebGLRenderingContext | null;
+type GlState = { prog: WebGLProgram; tex: WebGLTexture; src: unknown };
+/** Dessine l'image retouchée dans `canvas` (taille déjà fixée). `full` : ignore le recadrage (mode recadrage). */
+export function render(canvas: HTMLCanvasElement, bmp: ImageBitmap, a: Adjust, full = false) {
+  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false }) as (WebGLRenderingContext & { _s?: GlState }) | null;
   if (!gl) throw new Error("WebGL indisponible");
-  const st = (gl as unknown as { _s?: { prog: WebGLProgram; tex: WebGLTexture; src: unknown } })._s;
-  let prog: WebGLProgram, tex: WebGLTexture;
-  if (!st) {
+  if (!gl._s) {
     const sh = (t: number, src: string) => { const s = gl.createShader(t)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    prog = gl.createProgram()!;
+    const prog = gl.createProgram()!;
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    tex = gl.createTexture()!;
-    (gl as unknown as { _s: unknown })._s = { prog, tex, src: null };
-  } else { prog = st.prog; tex = st.tex; }
-  const state = (gl as unknown as { _s: { src: unknown } })._s;
-  gl.useProgram(prog);
-  const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  if (state.src !== bmp) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, bmp as TexImageSource);
+    gl._s = { prog, tex: gl.createTexture()!, src: null };
+  }
+  const st = gl._s;
+  gl.useProgram(st.prog);
+  const loc = gl.getAttribLocation(st.prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, st.tex);
+  if (st.src !== bmp) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, bmp);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    state.src = bmp;
+    st.src = bmp;
   }
-  const w = (bmp as ImageBitmap).width, h = (bmp as ImageBitmap).height;
-  const srcAspect = w / h, outAspect = outAspectOf(a, srcAspect);
-  const ky = -a.vertical / 100 * 0.45, kx = a.horizontal / 100 * 0.45, rot = a.rotate / 100 * 0.1745; // ±10°
-  // Zoom automatique pour ne jamais laisser de bords vides
-  const fit = Math.max(outAspect / srcAspect, 1);
-  const zoom = fit * (1 + Math.abs(ky) * 1.1 + Math.abs(kx) * 1.1) * (Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(outAspect, 1 / outAspect));
-  const u = (n: string) => gl.getUniformLocation(prog, n);
-  gl.uniform1f(u("srcAspect"), srcAspect); gl.uniform1f(u("outAspect"), outAspect);
-  gl.uniform1f(u("kx"), kx); gl.uniform1f(u("ky"), ky); gl.uniform1f(u("rot"), rot); gl.uniform1f(u("zoom"), zoom);
-  gl.uniform1f(u("exposure"), a.exposure / 100); gl.uniform1f(u("contrast"), a.contrast / 100 * 0.6);
-  gl.uniform1f(u("saturation"), a.saturation / 100); gl.uniform1f(u("temperature"), a.temperature / 100);
-  gl.uniform1f(u("highlights"), a.highlights / 100); gl.uniform1f(u("shadows"), a.shadows / 100);
+  const va = srcAspectOf(bmp, a);
+  const ky = -a.vertical / 100 * 0.45, kx = a.horizontal / 100 * 0.45, rot = a.rotate / 100 * 0.2618; // ±15°
+  // Zoom automatique : jamais de bords vides
+  const zoom = (1 + Math.abs(ky) * 1.1 + Math.abs(kx) * 1.1) * (Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(va, 1 / va));
+  const crop = full ? ZERO.crop : a.crop;
+  const u = (n: string) => gl.getUniformLocation(st.prog, n);
+  gl.uniform1f(u("va"), va); gl.uniform1f(u("kx"), kx); gl.uniform1f(u("ky"), ky); gl.uniform1f(u("rot"), rot); gl.uniform1f(u("zoom"), zoom);
+  gl.uniform1f(u("rot90"), ((a.rot90 % 4) + 4) % 4);
+  gl.uniform4f(u("crop"), crop.x, crop.y, crop.w, crop.h);
+  gl.uniform2f(u("texel"), 1 / bmp.width, 1 / bmp.height);
+  const n = (k: keyof Adjust, f = 1) => gl.uniform1f(u(k === "sharpness" ? "sharp" : k), (Number(a[k]) / 100) * f);
+  n("exposure"); n("brightness"); n("contrast", 0.6); n("highlights"); n("shadows"); n("whites"); n("blacks");
+  n("saturation"); n("vibrance"); n("temperature"); n("tint"); n("sharpness");
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
-async function loadBitmap(blob: Blob, max: number): Promise<ImageBitmap> {
+export async function loadBitmap(blob: Blob, max: number): Promise<ImageBitmap> {
   const full = await createImageBitmap(blob, { imageOrientation: "from-image" } as ImageBitmapOptions);
   const k = Math.min(1, max / Math.max(full.width, full.height));
   if (k === 1) return full;
   return await createImageBitmap(full, { resizeWidth: Math.round(full.width * k), resizeHeight: Math.round(full.height * k), resizeQuality: "high" });
 }
 
-/** Fenêtre de retouche. `onSave` reçoit la photo retouchée (JPEG haute définition). */
-export function PhotoEditor({ src, onSave, onClose }: { src: string; onSave: (file: File) => Promise<void>; onClose: () => void }) {
+/** Calcule la photo retouchée en haute définition (3000 px max, qualité Instagram) à partir de l'original. */
+export async function renderFile(original: Blob, a: Adjust): Promise<File> {
+  const big = await loadBitmap(original, 3000);
+  const c = document.createElement("canvas");
+  const oa = outAspect(big, a);
+  const longSide = Math.max(big.width, big.height) * Math.max(a.crop.w, a.crop.h);
+  if (oa >= 1) { c.width = Math.round(longSide); c.height = Math.round(longSide / oa); } else { c.height = Math.round(longSide); c.width = Math.round(longSide * oa); }
+  render(c, big, a);
+  const out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.93));
+  if (!out) throw new Error("export");
+  return new File([out], "retouche.jpg", { type: "image/jpeg" });
+}
+
+/** Enregistre une retouche : nouvelle version partout, original conservé, réglages mémorisés. Renvoie la nouvelle référence. */
+export async function commitEdit(currentRef: string, original: Blob, edit: EditRow | null, a: Adjust): Promise<string> {
+  const file = await renderFile(original, a);
+  const ref = await savePhoto(file);
+  const originalRef = edit?.original_ref ?? currentRef;
+  if (edit) await supabase.from("photo_edits").update({ current_ref: ref, settings: a, updated_at: new Date().toISOString() }).eq("id", edit.id);
+  else await supabase.from("photo_edits").insert({ original_ref: originalRef, current_ref: ref, settings: a });
+  await replaceRefEverywhere(currentRef, ref);
+  if (currentRef !== originalRef) await deletePhoto(currentRef); // ancienne version retouchée, jamais l'original
+  return ref;
+}
+
+/** Restaure l'original partout et oublie la retouche. */
+export async function restoreOriginal(edit: EditRow): Promise<string> {
+  await replaceRefEverywhere(edit.current_ref, edit.original_ref);
+  if (edit.current_ref !== edit.original_ref) await deletePhoto(edit.current_ref);
+  await supabase.from("photo_edits").delete().eq("id", edit.id);
+  return edit.original_ref;
+}
+
+/** Charge l'original d'une photo (même si elle a déjà été retouchée) et ses réglages. */
+export async function loadSource(ref: string): Promise<{ blob: Blob; edit: EditRow | null; settings: Adjust } | null> {
+  const edit = await editOf(ref);
+  const blob = await photoFile(edit?.original_ref ?? ref, "original");
+  if (!blob) return null;
+  return { blob, edit, settings: withDefaults(edit?.settings as Partial<Adjust>) };
+}
+
+// Presse-papiers des réglages (copier / coller), gardé le temps de la session
+let clipboard: Partial<Adjust> | null = null;
+try { clipboard = JSON.parse(sessionStorage.getItem("retouche-copie") ?? "null"); } catch { /* rien */ }
+export const getClipboard = () => clipboard;
+const setClipboard = (a: Partial<Adjust>) => { clipboard = a; try { sessionStorage.setItem("retouche-copie", JSON.stringify(a)); } catch { /* rien */ } };
+
+type Preset = { id: string; name: string; settings: Partial<Adjust> };
+export async function listPresets(): Promise<Preset[]> {
+  const { data } = await supabase.from("photo_presets").select("id,name,settings").order("position").order("created_at");
+  return (data as Preset[]) ?? [];
+}
+
+/** Fenêtre de retouche. `onDone` reçoit la nouvelle référence de la photo (ou l'original restauré). */
+export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (ref: string) => void; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [a, setA] = useState<Adjust>(ZERO);
+  const stage = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
+  const [a, setA0] = useState<Adjust>(ZERO);
+  const [history, setHistory] = useState<Adjust[]>([]);
+  const [initial, setInitial] = useState<Adjust>(ZERO);
   const [bmp, setBmp] = useState<ImageBitmap | null>(null);
-  const [blob, setBlob] = useState<Blob | null>(null);
-  const [tab, setTab] = useState(0);
+  const [source, setSource] = useState<{ blob: Blob; edit: EditRow | null } | null>(null);
+  const [tab, setTab] = useState("light");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+
+  const setA = (n: Adjust) => { setHistory((h) => [...h.slice(-40), a]); setA0(n); };
+  const undo = () => { const p = history.at(-1); if (p) { setA0(p); setHistory((h) => h.slice(0, -1)); } };
 
   useEffect(() => {
     (async () => {
-      const f = await photoFile(src, "retouche");
-      if (!f) { setErr("Photo indisponible pour le moment (pas de connexion ?)."); return; }
-      setBlob(f);
-      try { setBmp(await loadBitmap(f, 1400)); } catch { setErr("Cette photo ne peut pas être ouverte ici."); }
+      const s = await loadSource(src);
+      if (!s) { setErr("Photo indisponible pour le moment (pas de connexion ?)."); return; }
+      setSource({ blob: s.blob, edit: s.edit }); setA0(s.settings); setInitial(s.settings);
+      try { setBmp(await loadBitmap(s.blob, 1400)); } catch { setErr("Cette photo ne peut pas être ouverte ici."); }
     })();
+    listPresets().then(setPresets);
   }, [src]);
 
+  const cropping = tab === "crop";
   useEffect(() => {
     const c = canvas.current;
     if (!c || !bmp) return;
-    const shown = compare ? ZERO : a;
-    const oa = outAspectOf(shown, bmp.width / bmp.height);
-    const W = Math.min(1400, bmp.width);
-    c.width = W; c.height = Math.round(W / oa);
-    try { render(c, bmp, shown); } catch { setErr("La retouche n'est pas disponible sur cet appareil."); }
-  }, [bmp, a, compare]);
+    const shown = compare ? withDefaults({ crop: a.crop, rot90: a.rot90, ratio: a.ratio }) : a;
+    const oa = cropping ? srcAspectOf(bmp, shown) : outAspect(bmp, shown);
+    const W = Math.min(1400, Math.max(bmp.width, bmp.height));
+    if (oa >= 1) { c.width = W; c.height = Math.round(W / oa); } else { c.height = W; c.width = Math.round(W * oa); }
+    try { render(c, bmp, shown, cropping); } catch { setErr("La retouche n'est pas disponible sur cet appareil."); }
+    // Taille affichée : la plus grande qui tient dans la zone (le cadre de recadrage suit exactement la photo)
+    const el = stage.current;
+    if (el) { const W2 = el.clientWidth - 24, H2 = el.clientHeight - 34; const k = Math.min(W2 / oa, H2); setFit({ w: Math.round(k * oa), h: Math.round(k) }); }
+  }, [bmp, a, compare, cropping]);
 
   async function save() {
-    if (!blob) return;
+    if (!source) return;
     setSaving(true);
-    try {
-      const big = await loadBitmap(blob, 3000);
-      const c = document.createElement("canvas");
-      const oa = outAspectOf(a, big.width / big.height);
-      c.width = oa >= big.width / big.height ? big.width : Math.round(big.height * oa);
-      c.height = Math.round(c.width / oa);
-      render(c, big, a);
-      const out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.93));
-      if (!out) throw new Error();
-      await onSave(new File([out], "retouche.jpg", { type: "image/jpeg" }));
-      onClose();
-    } catch { setErr("La retouche n'a pas pu être enregistrée. Réessayez."); }
+    try { const ref = await commitEdit(src, source.blob, source.edit, a); onDone?.(ref); onClose(); }
+    catch { setErr("La retouche n'a pas pu être enregistrée. Réessayez."); }
     setSaving(false);
   }
+  async function restore() {
+    if (!source?.edit || !confirm("Revenir à la photo d'origine ? La retouche est abandonnée (l'original n'a jamais été modifié).")) return;
+    setSaving(true);
+    try { const ref = await restoreOriginal(source.edit); onDone?.(ref); onClose(); } catch { setErr("Impossible de restaurer pour le moment."); }
+    setSaving(false);
+  }
+  async function savePreset() {
+    const name = prompt("Nom du preset", "Mon réglage");
+    if (!name?.trim()) return;
+    await supabase.from("photo_presets").insert({ name: name.trim(), settings: lookOf(a), position: presets.length + 1 });
+    setPresets(await listPresets()); setNote(`Preset « ${name.trim()} » enregistré.`);
+  }
+  function setRatio(ratio: Adjust["ratio"]) {
+    if (!bmp) return;
+    const va = srcAspectOf(bmp, a);
+    if (ratio === "orig") return setA({ ...a, ratio, crop: { x: 0, y: 0, w: 1, h: 1 } });
+    if (ratio === "free") return setA({ ...a, ratio });
+    const r = RATIOS[ratio];
+    // Plus grand cadre centré au bon format
+    let w = 1, h = va / r;
+    if (h > 1) { h = 1; w = r / va; }
+    setA({ ...a, ratio, crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h } });
+  }
 
-  const changed = JSON.stringify(a) !== JSON.stringify(ZERO);
+  const changed = JSON.stringify(a) !== JSON.stringify(initial);
+  const cur = GROUPS.find((g) => g.id === tab);
   return createPortal(
     <div className="pe">
       <div className="pe-top">
         <button className="link-btn" onClick={onClose}>Annuler</button>
-        <b>Retouche</b>
+        <div className="pe-top-mid">
+          <button className="pe-icon" onClick={undo} disabled={!history.length} aria-label="Annuler le dernier réglage">↶</button>
+          <b>Retouche</b>
+        </div>
         <button className="btn primary small" onClick={save} disabled={!bmp || saving || !changed}>{saving ? "…" : "Enregistrer"}</button>
       </div>
-      <div className="pe-stage" onPointerDown={() => setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
-        {err ? <p className="pe-err">{err}</p> : bmp ? <canvas ref={canvas} className={a.vertical || a.horizontal || a.rotate ? "grid" : ""} /> : <span className="spinner" />}
-        {bmp && <small className="pe-hint">{compare ? "Avant" : "Appuyez sur la photo pour voir l'original"}</small>}
+      <div ref={stage} className="pe-stage" onPointerDown={() => !cropping && setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
+        {err ? <p className="pe-err">{err}</p> : bmp ? (
+          <div className="pe-frame" style={fit ? { width: fit.w, height: fit.h } : undefined}>
+            <canvas ref={canvas} />
+            {cropping && <CropBox a={a} va={srcAspectOf(bmp, a)} onChange={(crop) => setA0({ ...a, crop })} onStart={() => setHistory((h) => [...h.slice(-40), a])} />}
+          </div>
+        ) : <span className="spinner" />}
+        {bmp && !cropping && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
       </div>
       <div className="pe-panel">
         <div className="pe-tabs">
-          {SLIDERS.map((g, i) => <button key={g.group} className={tab === i ? "on" : ""} onClick={() => setTab(i)}>{g.group}</button>)}
-          <button className={tab === 3 ? "on" : ""} onClick={() => setTab(3)}>Format</button>
+          {GROUPS.map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
+          <button className={tab === "crop" ? "on" : ""} onClick={() => setTab("crop")}>Recadrer</button>
+          <button className={tab === "presets" ? "on" : ""} onClick={() => setTab("presets")}>Presets</button>
         </div>
-        {tab < 3 ? SLIDERS[tab].items.map((s) => (
+        {cur && cur.items.map((s) => (
           <label key={s.k} className="pe-slider">
             <span>{s.label}<i>{(a[s.k] as number) > 0 ? "+" : ""}{a[s.k] as number}</i></span>
-            <input type="range" min={s.min} max={s.max} value={a[s.k] as number} onChange={(e) => setA({ ...a, [s.k]: Number(e.target.value) })} onDoubleClick={() => setA({ ...a, [s.k]: 0 })} />
+            <input type="range" min={s.min ?? -100} max={s.max ?? 100} value={a[s.k] as number}
+              onPointerDown={() => setHistory((h) => [...h.slice(-40), a])}
+              onChange={(e) => setA0({ ...a, [s.k]: Number(e.target.value) })} onDoubleClick={() => setA({ ...a, [s.k]: 0 })} />
           </label>
-        )) : (
-          <div className="pe-formats">
-            {([["orig", "Original"], ["4:5", "4:5 Instagram"], ["1:1", "Carré"], ["16:9", "Paysage"]] as const).map(([k, l]) => (
-              <button key={k} className={a.format === k ? "on" : ""} onClick={() => setA({ ...a, format: k })}>{l}</button>
-            ))}
+        ))}
+        {tab === "crop" && (
+          <>
+            <div className="pe-formats">
+              {([["free", "Libre"], ["orig", "Original"], ["4:5", "4:5"], ["1:1", "Carré"], ["16:9", "16:9"], ["9:16", "9:16"]] as const).map(([k, l]) => (
+                <button key={k} className={a.ratio === k ? "on" : ""} onClick={() => setRatio(k)}>{l}</button>
+              ))}
+            </div>
+            <div className="pe-row">
+              <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 3) % 4, crop: ZERO.crop, ratio: "orig" })}>⟲ 90°</button>
+              <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 1) % 4, crop: ZERO.crop, ratio: "orig" })}>⟳ 90°</button>
+            </div>
+            <p className="pe-small">Faites glisser les coins pour recadrer, ou le cadre pour le déplacer.</p>
+          </>
+        )}
+        {tab === "presets" && (
+          <div className="pe-presets">
+            <div className="pe-row">
+              <button className="btn ghost small" onClick={() => { setClipboard(lookOf(a)); setNote("Réglages copiés : collez-les sur une autre photo."); }}>Copier les réglages</button>
+              <button className="btn ghost small" disabled={!getClipboard()} onClick={() => { const c = getClipboard(); if (c) setA({ ...a, ...c }); }}>Coller</button>
+              <button className="btn ghost small" onClick={savePreset}>+ Enregistrer en preset</button>
+            </div>
+            <div className="pe-preset-list">
+              {presets.length === 0 && <p className="pe-small">Aucun preset pour l'instant : réglez une photo, puis « Enregistrer en preset ».</p>}
+              {presets.map((p) => (
+                <span key={p.id} className="pe-preset">
+                  <button onClick={() => setA({ ...a, ...lookOf(p.settings) })}>{p.name}</button>
+                  <button className="x" aria-label="Supprimer le preset" onClick={async () => { if (confirm(`Supprimer le preset « ${p.name} » ?`)) { await supabase.from("photo_presets").delete().eq("id", p.id); setPresets(await listPresets()); } }}>×</button>
+                </span>
+              ))}
+            </div>
           </div>
         )}
-        {changed && <button className="link-btn pe-reset" onClick={() => setA(ZERO)}>Tout réinitialiser</button>}
+        {note && <p className="pe-small pe-note">{note}</p>}
+        <div className="pe-row pe-foot">
+          {changed && <button className="link-btn pe-reset" onClick={() => setA(initial)}>Annuler mes changements</button>}
+          {JSON.stringify(a) !== JSON.stringify(ZERO) && <button className="link-btn pe-reset" onClick={() => setA(ZERO)}>Tout remettre à zéro</button>}
+          {source?.edit && <button className="link-btn pe-reset" onClick={restore}>Restaurer l'original</button>}
+        </div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Cadre de recadrage : coins à tirer, cadre à déplacer ; format imposé si choisi. */
+function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange: (c: Crop) => void; onStart: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ mode: string; x: number; y: number; c: Crop } | null>(null);
+  const ratio = a.ratio === "free" || a.ratio === "orig" ? null : RATIOS[a.ratio];
+  const c = a.crop;
+  const down = (mode: string) => (e: React.PointerEvent) => {
+    e.stopPropagation(); onStart();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = { mode, x: e.clientX, y: e.clientY, c: { ...c } };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current, el = box.current;
+    if (!d || !el) return;
+    const r = el.getBoundingClientRect();
+    const dx = (e.clientX - d.x) / r.width, dy = (e.clientY - d.y) / r.height;
+    let { x, y, w, h } = d.c;
+    const min = 0.08;
+    if (d.mode === "move") { x = Math.min(Math.max(0, x + dx), 1 - w); y = Math.min(Math.max(0, y + dy), 1 - h); }
+    else {
+      if (d.mode.includes("l")) { const nx = Math.min(Math.max(0, x + dx), x + w - min); w += x - nx; x = nx; }
+      if (d.mode.includes("r")) w = Math.min(Math.max(min, w + dx), 1 - x);
+      if (d.mode.includes("t")) { const ny = Math.min(Math.max(0, y + dy), y + h - min); h += y - ny; y = ny; }
+      if (d.mode.includes("b")) h = Math.min(Math.max(min, h + dy), 1 - y);
+      if (ratio) {
+        // Format imposé : la hauteur suit la largeur
+        h = (w * va) / ratio;
+        if (y + h > 1) { h = 1 - y; w = (h * ratio) / va; if (d.mode.includes("l")) x = d.c.x + d.c.w - w; }
+      }
+    }
+    onChange({ x, y, w, h });
+  };
+  return (
+    <div ref={box} className="pe-crop" onPointerMove={move} onPointerUp={() => { drag.current = null; }}>
+      <div className="pe-crop-rect" style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` }} onPointerDown={down("move")}>
+        {["tl", "tr", "bl", "br"].map((m) => <i key={m} className={`pe-h ${m}`} onPointerDown={down(m)} />)}
+      </div>
+    </div>
   );
 }

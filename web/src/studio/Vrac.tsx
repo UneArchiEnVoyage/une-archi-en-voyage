@@ -3,7 +3,7 @@ import { supabase } from "../supabase";
 import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
-import { PhotoEditor } from "./PhotoEditor";
+import { commitEdit, getClipboard, listPresets, loadSource, lookOf, PhotoEditor, type Adjust } from "./PhotoEditor";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
 import { useLongPressDrag } from "./useLongPressDrag";
@@ -153,17 +153,29 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     setSel([]); setNewCar(false);
     if (data) onOpenPost(data as Post);
   }
-  // Retouche intégrée : la photo retouchée remplace l'ancienne au même endroit, sans doublon
+  // Retouche intégrée, non destructive : la nouvelle version remplace l'ancienne partout, l'original est conservé
   const [retouch, setRetouch] = useState<V | null>(null);
   const [tip, setTip] = useState<string | null>(null);
-  async function replace(v: V, file: File) {
-    const ref = await savePhoto(file);
-    const { error } = await supabase.from("vrac_photos").update({ ref }).eq("id", v.id);
-    if (error) throw error;
-    await deletePhoto(v.ref);
+  const afterRetouch = (v: V, ref: string) => {
     setItems((x) => (x ?? []).map((i) => (i.id === v.id ? { ...i, ref } : i)));
-    setZoom((z) => (z && z.id === v.id ? { ...v, ref } : z));
-    setTip("Retouche enregistrée.");
+    setZoom((z) => (z && z.id === v.id ? { ...z, ref } : z));
+  };
+  // Retouche groupée : un preset ou les réglages copiés, appliqués à toutes les photos sélectionnées
+  const [batch, setBatch] = useState<{ presets: { id: string; name: string; settings: Partial<Adjust> }[]; running: number | null } | null>(null);
+  async function openBatch() { setBatch({ presets: await listPresets(), running: null }); }
+  async function runBatch(look: Partial<Adjust>) {
+    const list = sorted.filter((v) => sel.includes(v.id));
+    for (let i = 0; i < list.length; i++) {
+      setBatch((b) => (b ? { ...b, running: i } : b));
+      const v = list[i];
+      try {
+        const src = await loadSource(v.ref);
+        if (!src) continue;
+        const ref = await commitEdit(v.ref, src.blob, src.edit, { ...src.settings, ...lookOf(look) });
+        afterRetouch(v, ref);
+      } catch { /* photo suivante */ }
+    }
+    setBatch(null); setSel([]);
   }
   useEffect(() => { if (!zoom) setTip(null); }, [zoom]);
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -256,6 +268,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
               <button className="link-btn" onClick={() => setSel(sel.length >= shown.length ? [] : shown.map((i) => i.id))}>{sel.length >= shown.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
               {sel.length === 1 && <button className="link-btn" onClick={() => setZoom((items ?? []).find((i) => i.id === sel[0]) ?? null)}>Voir en grand</button>}
               <button className="link-btn" onClick={() => setNewCar(true)}>Nouveau carrousel</button>
+              <button className="link-btn" onClick={openBatch}>Retoucher</button>
               <button className="link-btn vrac-del" onClick={removeSelected}><Icon name="trash" size={15} /> Supprimer</button>
             </div>
           )}
@@ -285,7 +298,23 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
           </div>
         </div>
       )}
-      {retouch && <PhotoEditor src={retouch.ref} onSave={(f) => replace(retouch, f)} onClose={() => setRetouch(null)} />}
+      {retouch && <PhotoEditor src={retouch.ref} onDone={(ref) => { afterRetouch(retouch, ref); setTip("Retouche enregistrée (l'original est conservé)."); }} onClose={() => setRetouch(null)} />}
+      {batch && (
+        <div className="modal-backdrop" onClick={() => batch.running === null && setBatch(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Retoucher {sel.length} photo{sel.length > 1 ? "s" : ""}</h2>
+            {batch.running !== null ? <p className="hint">Retouche en cours… {batch.running + 1} / {sel.length}</p> : <>
+              <p className="hint">Les mêmes réglages de lumière et de couleur sont appliqués à chaque photo. Les originaux sont conservés.</p>
+              <div className="vrac-dest">
+                {getClipboard() && <button className="btn ghost" onClick={() => runBatch(getClipboard()!)}>Coller les réglages copiés<small>depuis la dernière photo copiée</small></button>}
+                {batch.presets.map((p) => <button key={p.id} className="btn ghost" onClick={() => runBatch(p.settings)}>{p.name}<small>preset</small></button>)}
+                {!getClipboard() && batch.presets.length === 0 && <p className="hint">Ouvrez d'abord une photo, réglez-la, puis « Copier les réglages » ou « Enregistrer en preset » (onglet Presets).</p>}
+              </div>
+              <div className="actions"><span className="grow" /><button className="btn ghost" onClick={() => setBatch(null)}>Annuler</button></div>
+            </>}
+          </div>
+        </div>
+      )}
       {zoom && (
         <div className="mood-zoom" onClick={() => setZoom(null)}>
           <Photo src={zoom.ref} />

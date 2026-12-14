@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { FORMATS, POST_STATUSES, RUBRIQUES, toLocalInput, type Bloc, type Destination, type Post } from "./model";
-import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
+import { photoFile, savePhoto } from "./localPhotos";
 import { PhotoEditor } from "./PhotoEditor";
 import { orderByDate, saveUpdates } from "./dateSync";
 import { Photo } from "./Photo";
@@ -37,19 +37,8 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
     setDraft((d) => ({ ...d, photos: [...(d.photos ?? []), ...urls] }));
   }
 
-  // Retouche intégrée : la photo retouchée remplace l'ancienne à la même place, sans doublon
+  // Retouche intégrée, non destructive : la nouvelle version prend la même place (l'original est conservé)
   const [retouching, setRetouching] = useState<number | null>(null);
-  async function replacePhoto(i: number, file: File) {
-    const ref = await savePhoto(file);
-    const old = photos[i];
-    const next = photos.map((u, j) => (j === i ? ref : u));
-    set({ photos: next });
-    if (draft.id) {
-      const { error } = await supabase.from("posts").update({ photos: next }).eq("id", draft.id);
-      if (error) throw error;
-    }
-    if (old && old !== ref) await deletePhoto(old);
-  }
 
   function movePhoto(i: number, dir: -1 | 1) {
     const next = [...photos];
@@ -105,7 +94,7 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
       </header>
 
       {retouching !== null && photos[retouching] && (
-        <PhotoEditor src={photos[retouching]} onSave={(f) => replacePhoto(retouching, f)} onClose={() => setRetouching(null)} />
+        <PhotoEditor src={photos[retouching]} onDone={(ref) => { const i = retouching; setDraft((d) => ({ ...d, photos: (d.photos ?? []).map((u, j) => (j === i ? ref : u)) })); }} onClose={() => setRetouching(null)} />
       )}
       <div className="editor-body">
         <div className="photo-row">

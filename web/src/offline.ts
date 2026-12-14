@@ -101,6 +101,10 @@ function test(r: Row, f: Filter): boolean {
       const re = new RegExp("^" + f.val.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*") + "$", f.op === "ilike" ? "i" : "");
       ok = sv !== null && re.test(sv); break;
     }
+    case "cs": { // contient (listes JSON)
+      try { const want = JSON.parse(f.val) as unknown[]; ok = Array.isArray(v) && want.every((w) => (v as unknown[]).includes(w)); } catch { ok = true; }
+      break;
+    }
     default: ok = true; // filtre inconnu : on ne filtre pas
   }
   return f.not ? !ok : ok;
