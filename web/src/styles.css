@@ -1102,3 +1102,5 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vrac-albums button.over { outline: 2px solid var(--accent); outline-offset: 1px; }
 .vrac-item.over { box-shadow: -4px 0 0 var(--accent); }
 .vrac-help { min-height: 2.9em; }
+.vrac-plus { display: grid; place-items: center; align-content: center; gap: 2px; background: none !important; border: 1.5px dashed var(--sand) !important; color: var(--accent); cursor: pointer; }
+.vrac-plus small { font-size: 10.5px; color: var(--muted); }

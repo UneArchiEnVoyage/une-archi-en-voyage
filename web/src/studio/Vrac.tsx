@@ -26,6 +26,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   const [sel, setSel] = useState<string[]>([]);
   const [undo, setUndo] = useState<{ postId: string; prev: string[]; refs: string[]; label: string } | null>(null);
   const [zoom, setZoom] = useState<V | null>(null);
+  const [album, setAlbum] = useState<string>("all");
 
   const load = useCallback(async () => {
     let r = await supabase.from("vrac_photos").select("id,ref,bloc_id,position,created_at").eq("destination_id", destId).order("created_at", { ascending: true });
@@ -38,7 +39,6 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   useEffect(() => { load(); setSel([]); setUndo(null); }, [load]);
 
   // Albums de pré-tri : un par bloc (Bloc 1 Jour, Bloc 2 Nuit…) + « Non classées »
-  const [album, setAlbum] = useState<string>("all");
   const orderedBlocs = useMemo(() => [...blocs].sort((a, b) => a.created_at.localeCompare(b.created_at)), [blocs]);
   const sorted = useMemo(() => [...(items ?? [])].sort((a, b) => (a.position ?? 1e15) - (b.position ?? 1e15) || String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""))), [items]);
   const inAlbum = (v: V, al: string) => al === "all" || (al === "none" ? !v.bloc_id || !blocs.some((b) => b.id === v.bloc_id) : v.bloc_id === al);
@@ -85,7 +85,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     for (const f of Array.from(files)) {
       try {
         const ref = await savePhoto(f);
-        await supabase.from("vrac_photos").insert({ destination_id: destId, ref });
+        await supabase.from("vrac_photos").insert({ destination_id: destId, ref, bloc_id: album !== "all" && album !== "none" ? album : null, position: Date.now() / 1000 });
       } catch { /* photo ignorée */ }
       setBusy((n) => n - 1);
     }
@@ -221,7 +221,14 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             </div>
           )}
 
-          {n > 0 && shown.length === 0 && <p className="itin-empty">Album vide : glissez-y des photos (appui long), ou sélectionnez-en puis touchez l'album.</p>}
+          {n > 0 && shown.length === 0 && (
+            <div className="vrac-grid">
+              <label className="vrac-item vrac-plus" aria-label="Ajouter des photos">
+                {busy > 0 ? <small>{busy}…</small> : <><Icon name="plus" size={22} /><small>Ajouter</small></>}
+                <input type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+              </label>
+            </div>
+          )}
           {shown.length > 0 && (
             <div className="vrac-grid">
               {shown.map((v) => {
@@ -237,6 +244,10 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                   </button>
                 );
               })}
+              <label className="vrac-item vrac-plus" aria-label="Ajouter des photos">
+                {busy > 0 ? <small>{busy}…</small> : <><Icon name="plus" size={22} /><small>Ajouter</small></>}
+                <input type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+              </label>
             </div>
           )}
 
