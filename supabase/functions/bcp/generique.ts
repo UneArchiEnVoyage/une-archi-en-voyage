@@ -24,6 +24,7 @@ const SECRET_COL = /(^|_)(token|secret|password|access_key|api_key)($|_)/i;
 const READ_ONLY = new Set(["user_id", "created_at", "updated_at"]);
 /** Champs photo : une photo privée de l'appli n'est jamais transmise, seules les adresses https le sont. */
 const PHOTO_COL = /(^|_)(photo|photos|cover_url|ref|image|images)$/i;
+// « documents » (billets, PDF) : fichiers privés, seuls leurs noms sont transmis (voir clean)
 
 /** Noms français des rubriques connues. Une nouvelle table garde simplement son nom technique. */
 const NOMS: Record<string, string> = {

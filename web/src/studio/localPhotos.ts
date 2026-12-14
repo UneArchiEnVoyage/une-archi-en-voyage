@@ -225,3 +225,55 @@ async function shrink(file: Blob, max: number, quality: number): Promise<Blob> {
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("jpeg"))), "image/jpeg", quality));
 }
+
+/* ───── Documents privés (billets, PDF, QR codes) ─────
+ * Rangés dans le même espace PRIVÉ que les photos, sous <uid>/docs/ : lisibles seulement avec la connexion
+ * de Maëlig, par des liens signés de quelques minutes. Jamais transmis à ChatGPT (seul le nom l'est).
+ * Une copie est gardée sur l'appareil pour l'ouvrir hors connexion. */
+export type Doc = { ref: string; name: string; type: string; size?: number };
+
+export async function saveDocument(file: File): Promise<Doc> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error("Pas connectée");
+  const safe = file.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "-").slice(-80) || "document";
+  const path = `${u.user.id}/docs/${newId()}-${safe}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || "application/octet-stream" });
+  if (error) throw new Error(error.message);
+  const ref = CLOUD + path;
+  await idbPut("doc:" + ref, file.slice(0, file.size, file.type));
+  return { ref, name: file.name, type: file.type || "application/octet-stream", size: file.size };
+}
+
+/** Contenu d'un document : copie de l'appareil d'abord (hors connexion), sinon espace privé. */
+export async function documentBlob(ref: string): Promise<Blob | null> {
+  const local = await idbGet("doc:" + ref);
+  if (local) return local;
+  if (ref.startsWith("http")) return await fetch(ref).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  if (!isCloud(ref)) return null;
+  const { data } = await supabase.storage.from(BUCKET).createSignedUrl(ref.slice(CLOUD.length), 300);
+  if (!data?.signedUrl) return null;
+  const blob = await fetch(data.signedUrl).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  if (blob) await idbPut("doc:" + ref, blob);
+  return blob;
+}
+
+export async function openDocument(d: Doc) {
+  const w = window.open("", "_blank");
+  const blob = await documentBlob(d.ref);
+  if (!blob) { w?.close(); alert("Document indisponible pour le moment (pas de connexion ?)."); return; }
+  const url = URL.createObjectURL(new Blob([blob], { type: d.type || blob.type }));
+  if (w) w.location.href = url; else window.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export async function deleteDocument(ref: string) {
+  await idbDel("doc:" + ref);
+  if (isCloud(ref)) await supabase.storage.from(BUCKET).remove([ref.slice(CLOUD.length)]).catch(() => undefined);
+}
+
+/** Garde une copie locale d'un document (téléchargement hors connexion). */
+export async function cacheDocument(ref: string): Promise<number> {
+  const b = await documentBlob(ref);
+  return b?.size ?? 0;
+}
+export async function uncacheDocument(ref: string) { await idbDel("doc:" + ref); }

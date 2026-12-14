@@ -949,3 +949,28 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .bud-line-t small, .bud-line-a small { font-size: 11px; color: var(--muted); }
 .bud-line-a { display: grid; justify-items: end; font: 500 17px var(--serif); white-space: nowrap; }
 .bud-import { width: 100%; margin: 4px 0 10px; padding: 12px; border: 0; border-radius: 14px; background: var(--paper); color: var(--accent); font: 500 13px var(--sans); cursor: pointer; }
+
+/* ═════ Réservations ═════ */
+.resa-list { background: var(--card); border-radius: 22px; box-shadow: var(--shadow); padding: 8px 14px 12px; }
+.resa-row { width: 100%; display: grid; gap: 2px; padding: 12px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; color: var(--ink); }
+.resa-type { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.resa-row b { font: 500 19px/1.2 var(--serif); }
+.resa-row small { font-size: 12px; color: var(--muted); }
+.resa-row.st-annulee b { text-decoration: line-through; color: var(--muted); }
+.resa-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.resa-tags i { font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--paper); color: var(--muted); }
+.resa-tags .bk-a_reserver { background: #F6E3E1; color: var(--danger); }
+.resa-tags .bk-reservee { background: #E9EFE6; color: #4f6b45; }
+.resa-list .itin-add { margin-top: 10px; }
+.resa-types { display: flex; flex-wrap: wrap; gap: 6px; }
+.resa-types button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 500 12.5px var(--sans); cursor: pointer; }
+.resa-types button.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.resa-docs { display: flex; flex-wrap: wrap; gap: 10px; }
+.resa-doc { position: relative; width: 96px; display: grid; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: var(--ink); }
+.resa-doc img, .resa-doc-ic { width: 96px; height: 120px; border-radius: 12px; object-fit: cover; background: #EFE3DC; }
+.resa-doc-ic { display: grid; place-items: center; font: 600 14px var(--sans); letter-spacing: .1em; color: var(--accent); border: 1px solid var(--line); }
+.resa-doc small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resa-doc.add { place-items: center; align-content: center; height: 120px; border: 1px dashed var(--sand); border-radius: 12px; color: var(--sand); }
+.resa-docs.edit .resa-doc { width: 78px; }
+.resa-docs.edit .resa-doc-ic { width: 78px; height: 96px; }
+.resa-docs.edit .resa-doc.add { width: 78px; height: 96px; }
