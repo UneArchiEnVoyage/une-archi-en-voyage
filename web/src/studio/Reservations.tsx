@@ -4,13 +4,14 @@ import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { deleteDocument, documentBlob, openDocument, saveDocument, type Doc } from "./localPhotos";
 import { geocode } from "./Itinerary";
+import { PlaceLink, PlaceUses } from "./PlaceLink";
 import type { Destination } from "./model";
 
 export type Resa = {
   id: string; destination_id: string; type: string; name: string; start_at: string | null; end_at: string | null;
   address: string | null; lat: number | null; lng: number | null; reference: string | null; amount: number | null; currency: string;
   status: "a_reserver" | "reservee" | "annulee"; payment: "a_payer" | "acompte" | "paye"; url: string | null; documents: Doc[];
-  note: string | null; stop_id: string | null;
+  note: string | null; stop_id: string | null; place_id?: string | null;
 };
 type StopLite = { id: string; title: string; day: number; plan: string };
 
@@ -110,6 +111,7 @@ function ResaSheet({ r, stops, d, onEdit, onClose, onChanged }: { r: Resa; stops
       <div className="modal mb-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="mb-head"><p className="mb-eb">{typeLabel(r.type)} · {STATUS[r.status]}</p><h2>{r.name}</h2></div>
         <dl className="mb-info">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <PlaceUses placeId={r.place_id} self={r.id} />
         {(r.documents?.length ?? 0) > 0 && (
           <div className="resa-docs">
             {r.documents.map((doc) => <DocTile key={doc.ref} doc={doc} />)}
@@ -175,9 +177,10 @@ function ResaEditor({ d, r, stops, onClose }: { d: Destination; r: Partial<Resa>
       type: v.type ?? "autre", name: v.name.trim(), start_at: v.start_at ?? null, end_at: v.end_at ?? null, address: v.address?.trim() || null,
       reference: v.reference?.trim() || null, amount: v.amount == null || String(v.amount).trim() === "" ? null : Number(String(v.amount).replace(",", ".")),
       currency: (v.currency || "EUR").toUpperCase(), status: v.status ?? "a_reserver", payment: v.payment ?? "a_payer", url: v.url?.trim() || null,
-      documents: v.documents ?? [], note: v.note?.trim() || null, stop_id: v.stop_id || null,
+      documents: v.documents ?? [], note: v.note?.trim() || null, stop_id: v.stop_id || null, place_id: v.place_id ?? null,
     };
-    if (row.address && row.address !== r.address) Object.assign(row, (await geocode(`${row.address}, ${d.name}`)) ?? { lat: null, lng: null });
+    if (row.place_id && v.lat != null) Object.assign(row, { lat: v.lat, lng: v.lng });
+    else if (row.address && row.address !== r.address) Object.assign(row, (await geocode(`${row.address}, ${d.name}`)) ?? { lat: null, lng: null });
     const res = r.id ? await supabase.from("reservations").update(row).eq("id", r.id) : await supabase.from("reservations").insert({ ...row, destination_id: d.id }).select("id").single();
     // Étape liée : elle connaît aussi sa réservation (et son statut)
     const rid = r.id ?? (res.data as { id?: string } | null)?.id;
@@ -205,6 +208,8 @@ function ResaEditor({ d, r, stops, onClose }: { d: Destination; r: Partial<Resa>
           <select value={v.payment ?? "a_payer"} onChange={(e) => set({ payment: e.target.value as Resa["payment"] })}>{(Object.keys(PAY) as (keyof typeof PAY)[]).map((k) => <option key={k} value={k}>{PAY[k]}</option>)}</select>
         </label>
         <label className="field"><span>Adresse</span><input value={v.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Brunkebergstorg 4, Stockholm" /></label>
+        <PlaceLink d={d} placeId={v.place_id} name={v.name} address={v.address} lat={v.lat} lng={v.lng} category={v.type === "hebergement" ? "hotel" : v.type === "restaurant" ? "restaurant" : v.type === "activite" ? "activite" : "autre"}
+          onChange={(p) => set(p ? { place_id: p.id, address: p.address ?? v.address ?? null, lat: p.lat, lng: p.lng } : { place_id: null })} />
         <label className="field"><span>Lien vers la réservation</span><input type="url" value={v.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" /></label>
         <div className="field"><span>Billets et documents (PDF, captures, QR codes) — privés</span>
           <div className="resa-docs edit">

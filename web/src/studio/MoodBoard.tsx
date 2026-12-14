@@ -5,13 +5,15 @@ import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 import { geocode } from "./Itinerary";
+import { PlaceLink, PlaceUses } from "./PlaceLink";
+import type { Destination } from "./model";
 
 export type MoodCat = { id: string; name: string; position: number };
 export type Mood = {
   id: string; ref: string; caption?: string | null; title?: string | null; category_id?: string | null; photos?: string[] | null;
   place_name?: string | null; address?: string | null; lat?: number | null; lng?: number | null; source_url?: string | null;
   credit?: string | null; shot?: string | null; angle?: string | null; best_time?: string | null; weather?: string | null;
-  stop_id?: string | null;
+  stop_id?: string | null; place_id?: string | null;
 };
 type StopLite = { id: string; title: string; day: number; plan: string };
 
@@ -28,7 +30,7 @@ const FIELDS: { k: keyof Mood; label: string; ph: string; long?: boolean }[] = [
 ];
 
 /** Mood board d'une destination : galerie par catégories, chaque inspiration a sa fiche. */
-export function MoodBoard({ destId }: { destId: string }) {
+export function MoodBoard({ destId, d }: { destId: string; d?: Destination }) {
   const [items, setItems] = useState<Mood[] | null>(null);
   const [cats, setCats] = useState<MoodCat[]>([]);
   const [stops, setStops] = useState<StopLite[]>([]);
@@ -103,14 +105,14 @@ export function MoodBoard({ destId }: { destId: string }) {
         </div>
       )}
 
-      {open && <MoodSheet m={open} cats={cats} stops={stops} onClose={() => setOpen(null)} onChanged={load} />}
+      {open && <MoodSheet m={open} d={d} cats={cats} stops={stops} onClose={() => setOpen(null)} onChanged={load} />}
       {managing && <CategoryManager cats={cats} onClose={() => setManaging(false)} onChanged={loadCats} />}
     </>
   );
 }
 
 /** Fiche d'une inspiration : les informations s'affichent à l'ouverture, « Modifier » pour les compléter. */
-function MoodSheet({ m, cats, stops, onClose, onChanged }: { m: Mood; cats: MoodCat[]; stops: StopLite[]; onClose: () => void; onChanged: () => void }) {
+function MoodSheet({ m, d, cats, stops, onClose, onChanged }: { m: Mood; d?: Destination; cats: MoodCat[]; stops: StopLite[]; onClose: () => void; onChanged: () => void }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState<Mood>(m);
   const [idx, setIdx] = useState(0);
@@ -128,7 +130,9 @@ function MoodSheet({ m, cats, stops, onClose, onChanged }: { m: Mood; cats: Mood
     patch.title = v.title?.trim() || null;
     patch.category_id = v.category_id || null;
     patch.stop_id = v.stop_id || null;
-    if ((patch.address || patch.place_name) && (patch.address !== m.address || patch.place_name !== m.place_name || m.lat == null)) {
+    patch.place_id = v.place_id || null;
+    if (patch.place_id && v.lat != null) Object.assign(patch, { lat: v.lat, lng: v.lng });
+    else if ((patch.address || patch.place_name) && (patch.address !== m.address || patch.place_name !== m.place_name || m.lat == null)) {
       const pos = await geocode(String(patch.address || patch.place_name));
       Object.assign(patch, pos ?? { lat: null, lng: null });
     }
@@ -179,6 +183,7 @@ function MoodSheet({ m, cats, stops, onClose, onChanged }: { m: Mood; cats: Mood
               {filled.map((f) => (
                 <div key={f.k}><dt>{f.label}</dt><dd>{f.k === "source_url" ? <a href={String(m[f.k])} target="_blank" rel="noreferrer">{String(m[f.k]).replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)} ↗</a> : String(m[f.k])}</dd></div>
               ))}
+              <PlaceUses placeId={m.place_id} self={m.id} />
               {stop && <div><dt>Étape du programme</dt><dd>Jour {stop.day} · {stop.title}{stop.plan === "pluie" ? " (pluie)" : ""}</dd></div>}
             </dl>
             {(m.lat != null || m.address) && <a className="btn ghost small" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.lat != null ? `${m.lat},${m.lng}` : String(m.address))}`} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> Ouvrir dans Maps</a>}
@@ -208,6 +213,8 @@ function MoodSheet({ m, cats, stops, onClose, onChanged }: { m: Mood; cats: Mood
                   : <input value={(v[f.k] as string) ?? ""} onChange={(e) => setV({ ...v, [f.k]: e.target.value })} placeholder={f.ph} />}
               </label>
             ))}
+            {d && <PlaceLink d={d} placeId={v.place_id} name={v.place_name || v.title} address={v.address} lat={v.lat} lng={v.lng}
+              onChange={(p) => setV(p ? { ...v, place_id: p.id, place_name: v.place_name || p.name, address: p.address ?? v.address ?? null, lat: p.lat, lng: p.lng } : { ...v, place_id: null })} />}
             <label className="field"><span>Relier à une étape du programme</span>
               <select value={v.stop_id ?? ""} onChange={(e) => setV({ ...v, stop_id: e.target.value || null })}>
                 <option value="">Aucune</option>

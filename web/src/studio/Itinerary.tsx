@@ -7,6 +7,7 @@ import { Icon } from "../components/Icon";
 import { STYLE, warmStyle } from "../components/MapView";
 import { savePhoto } from "./localPhotos";
 import { useLongPressDrag } from "./useLongPressDrag";
+import { PlaceLink, PlaceUses } from "./PlaceLink";
 import { Photo } from "./Photo";
 import type { Destination } from "./model";
 
@@ -17,7 +18,7 @@ export interface Stop {
   lat: number | null; lng: number | null; photo: string | null; done: boolean; source_id: string | null;
   photos?: string[] | null; category?: string | null; duration?: string | null; price?: number | null; currency?: string | null;
   opening_hours?: string | null; website?: string | null; booking_url?: string | null; booking_status?: string | null;
-  travel?: string | null; reservation_id?: string | null;
+  travel?: string | null; reservation_id?: string | null; place_id?: string | null;
 }
 
 export const STOP_CATEGORIES = ["Musée", "Monument", "Architecture", "Balade", "Point de vue", "Café", "Restaurant", "Bar", "Shopping", "Marché", "Spa et détente", "Spectacle", "Transport", "Hébergement"];
@@ -384,6 +385,7 @@ function StopSheet({ d, s, nDays, onEdit, onClose, onChanged }: { d: Destination
           <h2>{s.title}</h2>
         </div>
         {s.shot && <p className="itin-shot sheet-shot"><Camera /> {s.shot}</p>}
+        <PlaceUses placeId={s.place_id} self={s.id} />
         <dl className="mb-info">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <div className="sheet-links">
           <a className="btn ghost small" href={mapsUrl(s, d)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> Maps</a>
@@ -426,9 +428,11 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
       price: s.price === null || s.price === undefined || String(s.price).trim() === "" ? null : Number(String(s.price).replace(",", ".")),
       currency: (s.currency || "EUR").toUpperCase(), opening_hours: s.opening_hours?.trim() || null, website: s.website?.trim() || null,
       booking_url: s.booking_url?.trim() || null, booking_status: s.booking_status || null, travel: s.travel?.trim() || null,
+      place_id: s.place_id ?? null,
     };
     // Lieu modifié : on recalcule sa position sur la carte
-    if (!stop.id || row.address !== (stop.address ?? null) || row.title !== stop.title) {
+    if (row.place_id && s.lat != null) Object.assign(row, { lat: s.lat, lng: s.lng });
+    else if (!stop.id || row.address !== (stop.address ?? null) || row.title !== stop.title) {
       const pos = await geocode([row.address || row.title, d.name, d.country].filter(Boolean).join(", "));
       Object.assign(row, pos ?? { lat: null, lng: null });
     }
@@ -463,6 +467,8 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
         </div>
         <label className="field"><span>Lieu</span><input value={s.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Gamla Stan" autoFocus={!stop.id} /></label>
         <label className="field"><span>Adresse (facultatif, pour la carte)</span><input value={s.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Stortorget, Stockholm" /></label>
+        <PlaceLink d={d} placeId={s.place_id} name={s.title} address={s.address} lat={s.lat} lng={s.lng}
+          onChange={(p) => set(p ? { place_id: p.id, address: p.address ?? s.address ?? null, lat: p.lat, lng: p.lng } : { place_id: null })} />
         <label className="field"><span>Note</span><textarea rows={2} value={s.note ?? ""} onChange={(e) => set({ note: e.target.value })} placeholder="Marché de Noël, déjeuner suédois…" /></label>
         <label className="field"><span>Idée de prise de vue</span><textarea rows={2} value={s.shot ?? ""} onChange={(e) => set({ shot: e.target.value })} placeholder="Façades colorées depuis le coin de la place, lumière du matin" /></label>
         <details className="itin-more" open={!!(stop.category || stop.price != null || stop.website || stop.booking_url || stop.opening_hours)}>

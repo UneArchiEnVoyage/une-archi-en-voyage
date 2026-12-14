@@ -23,7 +23,7 @@ const HIDDEN_TABLES = new Set(["share_tokens", "instagram_link", "mcp_trash", "m
 const SECRET_COL = /(^|_)(token|secret|password|access_key|api_key)($|_)/i;
 const READ_ONLY = new Set(["user_id", "created_at", "updated_at", "slot_label"]);
 /** Champs photo : une photo privée de l'appli n'est jamais transmise, seules les adresses https le sont. */
-const PHOTO_COL = /(^|_)(photo|photos|cover_url|ref|image|images)$/i;
+const PHOTO_COL = /(^|_)(photo|photos|cover_url|photo_url|ref|image|images)$/i;
 // « documents » (billets, PDF) : fichiers privés, seuls leurs noms sont transmis (voir clean)
 
 /** Noms français des rubriques connues. Une nouvelle table garde simplement son nom technique. */

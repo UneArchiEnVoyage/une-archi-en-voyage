@@ -304,7 +304,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         {!showChips && current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Ajouter un bloc à {d.name}</button>}
             </>}
             {k === "trier" && <Vrac destId={d.id} posts={posts} blocs={ordered} onOpenPost={onOpenPost} />}
-            {k === "mood" && <MoodBoard destId={d.id} />}
+            {k === "mood" && <MoodBoard destId={d.id} d={d} />}
             {k === "infos" && hasItin && <TripNotes d={d} />}
             {k === "budget" && hasItin && <Budget d={d} />}
             {k === "resa" && hasItin && <Reservations d={d} />}

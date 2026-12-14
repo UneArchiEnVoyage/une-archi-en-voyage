@@ -574,6 +574,7 @@ const INSTRUCTIONS =
   "Itinéraire : une étape a aussi catégorie, durée, tarif par personne et devise, horaires d'ouverture, site, lien et statut de réservation, trajet vers l'étape suivante (travel) et photos. Déplacer une étape = modifier son jour (day) et sa position ; la dupliquer = la créer à nouveau dans un autre plan ou jour. " +
   "Mood board : chaque inspiration (rubrique mood_board) a une catégorie (categories_mood_board), un lieu, une idée de prise de vue, un angle, un moment et une météo idéals, et peut être reliée à une étape (stop_id). " +
   "Réservations (rubrique reservations) et budget (rubrique budget, lignes prevu ou reel, taux de conversion vers l'euro) sont reliables aux étapes ; une réservation ne compte dans le budget que via une ligne liée (reservation_id). " +
+  "Lieux partagés : une étape, une inspiration et une réservation se relient au même lieu (rubrique lieux) par place_id ; modifier l'adresse ou la position du lieu met à jour toutes les fiches liées, et une étape « reel » liée marque le lieu comme visité. Avant de créer un lieu, chercher s'il existe déjà (lister lieux, recherche). " +
   "Ne jamais supprimer sans l'accord explicite de Maëlig.";
 
 // ───────────── Protocole ─────────────
