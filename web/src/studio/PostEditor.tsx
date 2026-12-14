@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { FORMATS, POST_STATUSES, RUBRIQUES, toLocalInput, type Bloc, type Destination, type Post } from "./model";
-import { photoFile, savePhoto } from "./localPhotos";
+import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
+import { PhotoEditor } from "./PhotoEditor";
 import { orderByDate, saveUpdates } from "./dateSync";
 import { Photo } from "./Photo";
 
@@ -34,6 +35,20 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
     }
     if (urls.length < files.length) setError("Certaines photos n'ont pas pu être ajoutées.");
     setDraft((d) => ({ ...d, photos: [...(d.photos ?? []), ...urls] }));
+  }
+
+  // Retouche intégrée : la photo retouchée remplace l'ancienne à la même place, sans doublon
+  const [retouching, setRetouching] = useState<number | null>(null);
+  async function replacePhoto(i: number, file: File) {
+    const ref = await savePhoto(file);
+    const old = photos[i];
+    const next = photos.map((u, j) => (j === i ? ref : u));
+    set({ photos: next });
+    if (draft.id) {
+      const { error } = await supabase.from("posts").update({ photos: next }).eq("id", draft.id);
+      if (error) throw error;
+    }
+    if (old && old !== ref) await deletePhoto(old);
   }
 
   function movePhoto(i: number, dir: -1 | 1) {
@@ -89,6 +104,9 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
         <button className="btn small primary" disabled={busy || uploading > 0} onClick={() => save()}>Enregistrer</button>
       </header>
 
+      {retouching !== null && photos[retouching] && (
+        <PhotoEditor src={photos[retouching]} onSave={(f) => replacePhoto(retouching, f)} onClose={() => setRetouching(null)} />
+      )}
       <div className="editor-body">
         <div className="photo-row">
           {photos.map((url, i) => (
@@ -97,6 +115,7 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
               <span className="photo-num">{i + 1}</span>
               <div className="photo-tools">
                 <button onClick={() => movePhoto(i, -1)} aria-label="Avancer">‹</button>
+                <button onClick={() => setRetouching(i)} aria-label="Retoucher">✎</button>
                 <button onClick={() => set({ photos: photos.filter((u) => u !== url) })} aria-label="Retirer">×</button>
                 <button onClick={() => movePhoto(i, 1)} aria-label="Reculer">›</button>
               </div>

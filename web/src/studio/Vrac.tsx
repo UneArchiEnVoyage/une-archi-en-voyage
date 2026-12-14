@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
-import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
+import { deletePhoto, savePhoto } from "./localPhotos";
+import { PhotoEditor } from "./PhotoEditor";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
 import { useLongPressDrag } from "./useLongPressDrag";
@@ -118,36 +119,17 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     setSel([]); setNewCar(false);
     if (data) onOpenPost(data as Post);
   }
-  // Retouche : la photo part vers Lightroom ou Photos (menu Partager), puis la version retouchée prend sa place, sans doublon
-  const [working, setWorking] = useState(false);
+  // Retouche intégrée : la photo retouchée remplace l'ancienne au même endroit, sans doublon
+  const [retouch, setRetouch] = useState<V | null>(null);
   const [tip, setTip] = useState<string | null>(null);
-  async function retouch(v: V) {
-    setWorking(true);
-    const f = await photoFile(v.ref, `a-trier-${v.id.slice(0, 6)}`);
-    setWorking(false);
-    if (!f) { setTip("Photo indisponible pour le moment (pas de connexion ?)."); return; }
-    try {
-      if (navigator.canShare?.({ files: [f] })) {
-        await navigator.share({ files: [f] });
-        setTip("Retouchez-la dans Lightroom ou Photos, puis touchez « Remplacer par la retouche » et choisissez la version retouchée.");
-        return;
-      }
-    } catch { return; /* partage annulé */ }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
-    setTip("Photo téléchargée : ouvrez-la dans Lightroom ou Photos, puis « Remplacer par la retouche ».");
-  }
   async function replace(v: V, file: File) {
-    setWorking(true);
-    try {
-      const ref = await savePhoto(file);
-      const { error } = await supabase.from("vrac_photos").update({ ref }).eq("id", v.id);
-      if (error) throw error;
-      await deletePhoto(v.ref);
-      setItems((x) => (x ?? []).map((i) => (i.id === v.id ? { ...i, ref } : i)));
-      setZoom({ ...v, ref }); setTip("Retouche enregistrée : elle remplace l'ancienne version.");
-    } catch { setTip("La retouche n'a pas pu être enregistrée. Réessayez."); }
-    setWorking(false);
+    const ref = await savePhoto(file);
+    const { error } = await supabase.from("vrac_photos").update({ ref }).eq("id", v.id);
+    if (error) throw error;
+    await deletePhoto(v.ref);
+    setItems((x) => (x ?? []).map((i) => (i.id === v.id ? { ...i, ref } : i)));
+    setZoom((z) => (z && z.id === v.id ? { ...v, ref } : z));
+    setTip("Retouche enregistrée.");
   }
   useEffect(() => { if (!zoom) setTip(null); }, [zoom]);
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -248,12 +230,12 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
           </div>
         </div>
       )}
+      {retouch && <PhotoEditor src={retouch.ref} onSave={(f) => replace(retouch, f)} onClose={() => setRetouch(null)} />}
       {zoom && (
         <div className="mood-zoom" onClick={() => setZoom(null)}>
           <Photo src={zoom.ref} />
           <div className="mood-zoom-bar vrac-edit-bar" onClick={(e) => e.stopPropagation()}>
-            <button className="btn ghost" onClick={() => retouch(zoom)} disabled={working}>Retoucher dans…</button>
-            <label className="btn ghost">{working ? "…" : "Remplacer par la retouche"}<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) replace(zoom, f); e.target.value = ""; }} /></label>
+            <button className="btn primary" onClick={() => setRetouch(zoom)}>✎ Retoucher</button>
           </div>
           {tip && <p className="vrac-edit-tip" onClick={(e) => e.stopPropagation()}>{tip}</p>}
         </div>

@@ -1068,3 +1068,26 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vrac-edit-bar { flex-wrap: wrap; padding: 0 12px; }
 .vrac-edit-bar .btn { cursor: pointer; }
 .vrac-edit-tip { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 14px; border-radius: 14px; background: rgba(255,251,248,.95); color: var(--ink); font-size: 12.5px; text-align: center; }
+
+/* ═════ Atelier de retouche ═════ */
+.pe { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto 1fr auto; background: #1d1012; color: #F7EFEA; }
+.pe-top { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
+.pe-top b { font: italic 500 20px var(--serif); }
+.pe-top .link-btn { color: #D9C3BB; }
+.pe-stage { position: relative; min-height: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+.pe-stage > .spinner { position: absolute; inset: 0; margin: auto; }
+.pe-stage canvas { position: absolute; inset: 0; margin: auto; width: auto; height: auto; max-width: calc(100% - 24px); max-height: calc(100% - 34px); border-radius: 4px; }
+.pe-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 11px; color: #b9a39c; pointer-events: none; }
+.pe-err { color: #f1c9c4; padding: 20px; text-align: center; }
+.pe-panel { padding: 8px 18px calc(16px + env(safe-area-inset-bottom)); background: #2a171a; border-radius: 22px 22px 0 0; display: grid; gap: 10px; }
+.pe-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-top: 4px; }
+.pe-tabs button { flex: none; height: 30px; padding: 0 13px; border-radius: 999px; border: 1px solid #4a3034; background: none; color: #D9C3BB; font: 500 12.5px var(--sans); cursor: pointer; }
+.pe-tabs button.on { background: #F7EFEA; color: #3F1116; border-color: #F7EFEA; }
+.pe-slider { display: grid; gap: 4px; font-size: 12.5px; }
+.pe-slider span { display: flex; justify-content: space-between; color: #e8d9d3; }
+.pe-slider i { font-style: normal; color: #b9a39c; font-variant-numeric: tabular-nums; }
+.pe-slider input { width: 100%; accent-color: #C7B7A3; }
+.pe-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pe-formats button { height: 40px; border-radius: 12px; border: 1px solid #4a3034; background: none; color: #e8d9d3; font: 500 13px var(--sans); cursor: pointer; }
+.pe-formats button.on { background: #F7EFEA; color: #3F1116; }
+.pe-reset { justify-self: center; color: #D9C3BB; font-size: 12px; }
