@@ -511,8 +511,6 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             </div>
             <div className="vtri-tools">
               <p className="vrac-help">{help}</p>
-              <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
-                onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
             </div>
             {(feedBlocs.length > 0 || looseTargets.length > 0) && (
               <div className="vpost-strip" data-hscroll>
@@ -575,6 +573,8 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             <button className={`tri-p orange ${filtre === "orange" ? "on" : ""}`} onClick={() => setFiltre("orange")}><i /> {counts.orange}</button>
             <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")}><i /> {counts.rouge}</button>
             <button className={filtre === "aucune" ? "on" : ""} onClick={() => setFiltre("aucune")}>Non analysées <small>{counts.aucune}</small></button>
+            <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
+              onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
           </div>
 
           {sections.filter((s) => s.id === NONE).map((s) => {
@@ -587,7 +587,6 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                   onClick={() => (sel.length ? moveToSection(sel, s.id) : setSectionClosed(s.id, !isClosed))}>
                   <span className="vtri-arrow" aria-hidden>›</span>
                   <b>{s.label}</b>
-                  <small>{list.length}</small>
                   {selMode && list.length > 0 && (
                     <button className="link-btn vtri-secall" onClick={(e) => {
                       e.stopPropagation();
