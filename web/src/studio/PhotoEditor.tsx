@@ -276,6 +276,17 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [brush, setBrush] = useState(0.025);
 
   const setA = (n: Adjust) => { setHistory((h) => [...h.slice(-40), a]); setA0(n); };
+  // Zoom du cadre de recadrage, centré sur la partie choisie : f < 1 zoome, f > 1 dézoome
+  const zoomCrop = (f: number) => {
+    if (!bmp) return;
+    const va = srcAspectOf(bmp, a), c = a.crop;
+    const ratio = a.ratio === "free" || a.ratio === "orig" ? null : RATIOS[a.ratio];
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    let w = Math.min(1, Math.max(0.1, c.w * f)), h = Math.min(1, Math.max(0.1, c.h * f));
+    if (ratio) { h = (w * va) / ratio; if (h > 1) { h = 1; w = (h * ratio) / va; } }
+    const x = Math.min(Math.max(0, cx - w / 2), 1 - w), y = Math.min(Math.max(0, cy - h / 2), 1 - h);
+    setA({ ...a, crop: { x, y, w, h } });
+  };
   const undo = () => { const p = history.at(-1); if (p) { setA0(p); setHistory((h) => h.slice(0, -1)); } };
 
   useEffect(() => {
@@ -390,8 +401,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
       <div className="pe-panel">
         <div className="pe-tabs">
           <button className="pe-auto" onClick={auto} disabled={!bmp}>✦ Auto</button>
-          {GROUPS.map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
-          <button className={tab === "hsl" ? "on" : ""} onClick={() => setTab("hsl")}>TSL</button>
+          {GROUPS.filter((g) => g.id !== "detail").map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
           <button className={tab === "gomme" ? "on" : ""} onClick={() => setTab("gomme")}>Gomme</button>
           <button className={tab === "crop" ? "on" : ""} onClick={() => setTab("crop")}>Recadrer</button>
           <button className={tab === "presets" ? "on" : ""} onClick={() => setTab("presets")}>Presets</button>
@@ -447,7 +457,11 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 3) % 4, crop: ZERO.crop, ratio: "orig" })}>⟲ 90°</button>
               <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 1) % 4, crop: ZERO.crop, ratio: "orig" })}>⟳ 90°</button>
             </div>
-            <p className="pe-small">Faites glisser les coins pour recadrer, ou le cadre pour le déplacer.</p>
+            <div className="pe-row">
+              <button className="btn ghost small" onClick={() => zoomCrop(0.8)}>Zoom +</button>
+              <button className="btn ghost small" onClick={() => zoomCrop(1.25)}>Zoom −</button>
+            </div>
+            <p className="pe-small">Faites glisser les coins pour recadrer, ou le cadre pour le déplacer sur la photo. Zoom + rapproche le cadre.</p>
           </>
         )}
         {tab === "presets" && (
