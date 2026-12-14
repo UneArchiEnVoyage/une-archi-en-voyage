@@ -17,7 +17,7 @@ export interface Stop {
   time: string | null; title: string; note: string | null; shot: string | null; address: string | null;
   lat: number | null; lng: number | null; photo: string | null; done: boolean; source_id: string | null;
   photos?: string[] | null; category?: string | null; duration?: string | null; price?: number | null; currency?: string | null;
-  opening_hours?: string | null; website?: string | null; booking_url?: string | null; booking_status?: string | null;
+  opening_hours?: string | null; website?: string | null; booking_url?: string | null; booking_status?: string | null; meteo?: "beau" | "pluie" | "tous" | null;
   travel?: string | null; reservation_id?: string | null; place_id?: string | null;
 }
 
@@ -113,11 +113,17 @@ export function Itinerary({ d }: { d: Destination }) {
     if (view !== "tout") return m;
     const day1 = (stops ?? []).filter((s) => s.day === day);
     const pl = day1.filter((s) => s.plan === "pluie");
-    for (const b of day1.filter((s) => s.plan === "beau")) {
+    const be = day1.filter((s) => s.plan === "beau");
+    // Même activité dans les deux programmes (même nom, même horaire) : une seule fois, « tous temps »
+    for (const b of be) {
       const twin = pl.find((p) => norm(p.title) && norm(p.title) === norm(b.title) && (p.time ?? "") === (b.time ?? "") && !m.has(p.id));
-      if (twin) { m.set(b.id, "tous"); m.set(twin.id, "hidden" as never); } else m.set(b.id, "beau");
+      if (twin) { m.set(b.id, b.meteo ?? "tous"); m.set(twin.id, "hidden" as never); }
     }
-    for (const p of pl) if (!m.has(p.id)) m.set(p.id, "pluie");
+    // Sinon : choix manuel s'il existe ; « beau temps » / « alternative pluie » seulement si l'autre programme
+    // prévoit autre chose au même horaire ; tout le reste (arrivée à l'hôtel, déjeuner…) est « tous temps »
+    const clash = (x: Stop, others: Stop[]) => { const t = toMin(x.time); return t != null && others.some((o) => toMin(o.time) === t && norm(o.title) !== norm(x.title)); };
+    for (const b of be) if (!m.has(b.id)) m.set(b.id, b.meteo ?? (clash(b, pl) ? "beau" : "tous"));
+    for (const p of pl) if (!m.has(p.id)) m.set(p.id, p.meteo ?? (clash(p, be) ? "pluie" : "tous"));
     return m;
   }, [stops, day, view]);
   const list = useMemo(() => {
@@ -467,7 +473,7 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
       price: s.price === null || s.price === undefined || String(s.price).trim() === "" ? null : Number(String(s.price).replace(",", ".")),
       currency: (s.currency || "EUR").toUpperCase(), opening_hours: s.opening_hours?.trim() || null, website: s.website?.trim() || null,
       booking_url: s.booking_url?.trim() || null, booking_status: s.booking_status || null, travel: s.travel?.trim() || null,
-      place_id: s.place_id ?? null,
+      place_id: s.place_id ?? null, meteo: s.meteo ?? null,
     };
     // Lieu modifié : on recalcule sa position sur la carte
     if (row.place_id && s.lat != null) Object.assign(row, { lat: s.lat, lng: s.lng });
@@ -508,6 +514,13 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
         <label className="field"><span>Adresse (facultatif, pour la carte)</span><input value={s.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Stortorget, Stockholm" /></label>
         <PlaceLink d={d} placeId={s.place_id} name={s.title} address={s.address} lat={s.lat} lng={s.lng}
           onChange={(p) => set(p ? { place_id: p.id, address: p.address ?? s.address ?? null, lat: p.lat, lng: p.lng } : { place_id: null })} />
+        <div className="field"><span>Selon la météo (vue « Tout »)</span>
+          <div className="mb-chips">
+            {([[null, "Automatique"], ["tous", "Tous temps"], ["beau", "Seulement s'il fait beau"], ["pluie", "Alternative pluie"]] as const).map(([k, l]) => (
+              <button key={l} type="button" className={(s.meteo ?? null) === k ? "on" : ""} onClick={() => set({ meteo: k })}>{l}</button>
+            ))}
+          </div>
+        </div>
         <label className="field"><span>Note</span><textarea rows={2} value={s.note ?? ""} onChange={(e) => set({ note: e.target.value })} placeholder="Marché de Noël, déjeuner suédois…" /></label>
         <label className="field"><span>Idée de prise de vue</span><textarea rows={2} value={s.shot ?? ""} onChange={(e) => set({ shot: e.target.value })} placeholder="Façades colorées depuis le coin de la place, lumière du matin" /></label>
         <details className="itin-more" open={!!(stop.category || stop.price != null || stop.website || stop.booking_url || stop.opening_hours)}>

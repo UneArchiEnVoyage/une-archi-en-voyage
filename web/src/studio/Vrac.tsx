@@ -429,7 +429,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   );
 
   const help = drag?.id.startsWith("P:") ? "Lâchez sur une autre case pour déplacer ou intervertir la publication"
-    : drag ? "Lâchez sur un post (la photo passe derrière), une section, ou entre deux photos"
+    : drag ? "Case en pointillé : nouvelle couverture · post existant : la photo passe derrière"
     : selMode ? (sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} choisie${sel.length > 1 ? "s" : ""} : touchez une section ou un post pour ${sel.length > 1 ? "les y" : "l'y"} mettre` : "Touchez les photos à choisir")
     : `${n} photo${n > 1 ? "s" : ""} · toucher pour voir en grand · appui long pour déplacer`;
 
@@ -464,12 +464,16 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
               <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
                 onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
             </div>
-            {(feedBlocs.some((f) => f.cells.some(Boolean)) || looseTargets.length > 0) && (
+            {(feedBlocs.length > 0 || looseTargets.length > 0) && (
               <div className="vpost-strip" data-hscroll>
-                {feedBlocs.filter((f) => f.cells.some(Boolean)).map((fb) => (
+                {feedBlocs.map((fb) => (
                   <div key={fb.bloc.id} className="vpost-group">
                     <span className="vpost-bloc">Bloc {fb.index}</span>
-                    {fb.cells.slice(0, 9).map((p, d) => p && (
+                    {fb.cells.slice(0, 9).map((p, d) => !p ? (
+                      <button key={`e${d}`} data-drop={`cell:${fb.bloc.id}:${9 - d}`} className={`vpost empty ${drag?.over === `cell:${fb.bloc.id}:${9 - d}` ? "over" : ""}`}
+                        onClick={() => (sel.length ? createAt(sel, fb.bloc.id, 9 - d) : onOpenPost({ bloc_id: fb.bloc.id, destination_id: destId, position: 9 - d, slot_label: `Bloc ${fb.index} – Post ${d + 1}` }))}
+                        aria-label={`Bloc ${fb.index} – Post ${d + 1} (vide)`}><b>{d + 1}</b></button>
+                    ) : (
                       <button key={p.id} data-drop={`post:${p.id}`} className={`vpost ${drag?.over === `post:${p.id}` ? "over" : ""}`}
                         onClick={() => { if (wasDrag()) return; if (sel.length) send(sel, { p, label: nameOf(p) }); else onOpenPost(p); }}
                         aria-label={p.slot_label || `Post ${d + 1}`}>

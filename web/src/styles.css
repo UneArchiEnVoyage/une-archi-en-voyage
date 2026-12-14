@@ -1237,3 +1237,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 /* iPhone : l'appui long ne doit jamais ouvrir le menu de l'image (il couperait le glisser) */
 .vrac-item img, .vpost img, .mb-t img, .vrac-item .photo-wait { -webkit-touch-callout: none; -webkit-user-drag: none; pointer-events: none; }
 body:has(.vrac-ghost) { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+.vpost.empty { background: none; border: 1.5px dashed var(--sand); }
+.vpost.empty b { left: 50%; top: 50%; transform: translate(-50%, -50%); background: none; color: var(--muted); font-weight: 500; }
+.vrac-posts.armed .vpost.empty { border-color: var(--accent); }
+.vpost.empty.over { border: 2px solid var(--accent); background: #F3E6E0; }

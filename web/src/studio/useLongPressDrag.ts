@@ -25,11 +25,11 @@ export function useLongPressDrag(onDrop: (id: string, target: string) => void, e
     };
     // Défilement automatique près des bords (page, et rangées qui défilent de côté), vitesse progressive
     const EDGE = 56;
-    const speed = (dist: number) => Math.round(((EDGE - Math.max(0, dist)) / EDGE) ** 2 * 18) + 2;
+    const speed = (dist: number) => Math.round(((EDGE - Math.max(0, dist)) / EDGE) ** 2 * 12) + 2;
     const tick = () => {
       let moved = false;
-      const el = document.elementFromPoint(px, py);
-      const row = el?.closest<HTMLElement>("[data-hscroll]");
+      // Rangée qui défile de côté à la hauteur du doigt (même si le doigt est tout au bord de l'écran)
+      const row = Array.from(document.querySelectorAll<HTMLElement>("[data-hscroll]")).find((h) => { const r = h.getBoundingClientRect(); return py >= r.top && py <= r.bottom && h.scrollWidth > h.clientWidth; });
       if (row) {
         const r = row.getBoundingClientRect();
         if (px < r.left + EDGE && row.scrollLeft > 0) { row.scrollLeft -= speed(px - r.left); moved = true; }
