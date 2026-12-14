@@ -403,9 +403,9 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         <button className="link-btn" onClick={onClose}>Annuler</button>
         <div className="pe-top-mid">
           <button className="pe-icon" onClick={undo} disabled={!history.length} aria-label="Annuler le dernier réglage">↶</button>
-          <b>Retouche</b>
+          <b>{TAB_TITLE[tab] ?? "Retouche"}</b>
         </div>
-        <button className="btn primary small" onClick={save} disabled={!bmp || saving || !changed}>{saving ? "…" : "Enregistrer"}</button>
+        <button className="pe-ok" onClick={save} disabled={!bmp || saving || !changed}>{saving ? "…" : "OK"}</button>
       </div>
       <div ref={stage} className="pe-stage" onPointerDown={() => !cropping && !erasing && setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
         {err ? <p className="pe-err">{err}</p> : bmp ? (
@@ -419,12 +419,17 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
       </div>
       <div className="pe-panel">
         <div className="pe-tabs">
-          <button className="pe-auto" onClick={auto} disabled={!bmp}>✦ Auto</button>
-          {GROUPS.filter((g) => g.id !== "detail").map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
-          <button className={tab === "gomme" ? "on" : ""} onClick={() => setTab("gomme")}>Gomme</button>
-          <button className={tab === "crop" ? "on" : ""} onClick={() => setTab("crop")}>Recadrer</button>
-          <button className={tab === "presets" ? "on" : ""} onClick={() => setTab("presets")}>Presets</button>
+          {BOTTOM_TABS.map((t) => (
+            <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+              <TabIcon id={t.id} /><span>{t.label}</span>
+            </button>
+          ))}
         </div>
+        {tab === "light" && (
+          <div className="pe-subrow">
+            <button className="pe-wand" onClick={auto} disabled={!bmp} aria-label="Retouche automatique" title="Retouche automatique">✦</button>
+          </div>
+        )}
         {cur && cur.items.map((s) => (
           <label key={s.k} className="pe-slider">
             <span>{s.label}<i>{(a[s.k] as number) > 0 ? "+" : ""}{a[s.k] as number}</i></span>
@@ -526,6 +531,25 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     </div>,
     document.body,
   );
+}
+
+/** Barre du bas, comme dans les modifications Apple (les réglages restent les mêmes). */
+const BOTTOM_TABS: { id: string; label: string }[] = [
+  { id: "light", label: "Lumière" }, { id: "color", label: "Couleur" }, { id: "geo", label: "Perspective" },
+  { id: "crop", label: "Recadrer" }, { id: "gomme", label: "Gomme" }, { id: "presets", label: "Presets" },
+];
+const TAB_TITLE: Record<string, string> = { light: "Ajuster", color: "Couleur", geo: "Perspective", crop: "Recadrer", gomme: "Gomme", presets: "Presets" };
+
+function TabIcon({ id }: { id: string }) {
+  const p = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  switch (id) {
+    case "light": return <svg {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>;
+    case "color": return <svg {...p}><path d="M12 3c3 4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-6 6-10z" /></svg>;
+    case "geo": return <svg {...p}><path d="M4 7l16-3v14L4 17z" /></svg>;
+    case "crop": return <svg {...p}><path d="M6 2v16h16M2 6h16v16" /></svg>;
+    case "gomme": return <svg {...p}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M9 21h11" /></svg>;
+    default: return <svg {...p}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M8 4v16M3 10h5" /></svg>;
+  }
 }
 
 /** Pinceau de la gomme : on peint sur la photo, le trait s'efface une fois le doigt levé. */

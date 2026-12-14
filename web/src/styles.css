@@ -1134,6 +1134,16 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 /* Tous les onglets restent visibles (téléphone compris), sur plusieurs lignes au lieu de défiler hors de vue */
 .pe-tabs { flex-wrap: wrap; overflow: visible; }
 .pe-tabs .pe-auto { background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; font-weight: 600; }
+/* Mise en page façon Apple : barre du bas à icônes, bouton OK jaune, bouton baguette */
+.pe-tabs { flex-wrap: nowrap; justify-content: space-between; overflow: visible; gap: 0; padding-top: 6px; }
+.pe-tabs button { flex: 1; height: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; border: 0; border-radius: 10px; background: none; color: #b9a39c; font: 500 10.5px var(--sans); }
+.pe-tabs button.on { background: none; color: #F7EFEA; border: 0; }
+.pe-tabs button span { white-space: nowrap; }
+.pe-ok { background: #F2C94C; color: #3F1116; border: 0; border-radius: 999px; padding: 6px 16px; font: 600 14px var(--sans); }
+.pe-ok:disabled { opacity: .45; }
+.pe-subrow { display: flex; align-items: center; padding: 2px 0; }
+.pe-wand { width: 48px; height: 48px; border-radius: 50%; border: 0; background: #C7B7A3; color: #3F1116; font-size: 20px; display: grid; place-items: center; cursor: pointer; }
+.pe-wand:disabled { opacity: .45; }
 .pe-row label.btn { cursor: pointer; }
 
 /* ═════ À trier : sections repliables, mode sélection, annulation ═════ */
