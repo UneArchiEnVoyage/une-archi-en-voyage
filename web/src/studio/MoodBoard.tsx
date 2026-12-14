@@ -5,6 +5,7 @@ import { Icon } from "../components/Icon";
 import { deletePhoto, savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 import { geocode } from "./Itinerary";
+import { useLongPressDrag } from "./useLongPressDrag";
 import { PlaceLink, PlaceUses } from "./PlaceLink";
 import type { Destination } from "./model";
 
@@ -14,19 +15,40 @@ export type Mood = {
   place_name?: string | null; address?: string | null; lat?: number | null; lng?: number | null; source_url?: string | null;
   credit?: string | null; shot?: string | null; angle?: string | null; best_time?: string | null; weather?: string | null;
   stop_id?: string | null; place_id?: string | null;
+  category_ids?: string[] | null; tile_size?: "s" | "m" | "l" | "xl" | null; frame?: "carre" | "portrait" | "paysage" | null;
+  focal_x?: number | null; focal_y?: number | null; framing?: string | null; video_idea?: string | null; movement?: string | null;
+  reel_concept?: string | null; lieux?: string[] | null; notes?: string | null; position?: number | null; created_at?: string;
 };
+const catsOf = (m: Mood) => (m.category_ids?.length ? m.category_ids : m.category_id ? [m.category_id] : []);
+
+/* Mosaïque : tailles et cadres variés (indépendants du format de la photo) */
+type Size = "s" | "m" | "l" | "xl"; type Frame = "carre" | "portrait" | "paysage";
+const AUTO: [Size, Frame][] = [["m", "portrait"], ["s", "carre"], ["s", "carre"], ["s", "portrait"], ["s", "portrait"], ["xl", "paysage"], ["m", "carre"], ["s", "paysage"], ["s", "paysage"]];
+const COLS: Record<Size, number> = { s: 1, m: 2, l: 3, xl: 4 };
+function tileSpan(m: Mood, i: number) {
+  const [as, af] = AUTO[i % AUTO.length];
+  const size = (m.tile_size ?? as) as Size, frame = (m.frame ?? af) as Frame;
+  const c = COLS[size];
+  const r = frame === "carre" ? c * 2 : frame === "portrait" ? Math.round(c * 2.5) : Math.max(1, c);
+  return { gridColumn: `span ${c}`, gridRow: `span ${r}` };
+}
 type StopLite = { id: string; title: string; day: number; plan: string };
 
 const FIELDS: { k: keyof Mood; label: string; ph: string; long?: boolean }[] = [
   { k: "place_name", label: "Lieu", ph: "Bibliothèque d'Asplund" },
   { k: "address", label: "Adresse", ph: "Sveavägen 73, Stockholm" },
   { k: "caption", label: "Description", ph: "Ce qui vous a plu dans cette image", long: true },
-  { k: "shot", label: "Idée de prise de vue", ph: "Plongée sur la rotonde depuis la galerie", long: true },
-  { k: "angle", label: "Angle et composition", ph: "Symétrie centrale, grand-angle, personnage en bas du cadre" },
+  { k: "shot", label: "Idée photo", ph: "Cadrer la voûte en symétrie, puis contre-plongée", long: true },
+  { k: "framing", label: "Cadrage", ph: "Vertical, sujet au centre, beaucoup d'air en haut" },
+  { k: "angle", label: "Angles de vue", ph: "Symétrie centrale, grand-angle, personnage en bas du cadre" },
+  { k: "video_idea", label: "Idée de plan vidéo", ph: "Avancer sous la voûte", long: true },
+  { k: "movement", label: "Mouvement", ph: "Du sol vers le plafond, lent" },
+  { k: "reel_concept", label: "Concept de reel", ph: "Une station de métro insolite à Stockholm", long: true },
   { k: "best_time", label: "Moment idéal", ph: "Lumière du matin, avant 10h" },
   { k: "weather", label: "Météo idéale", ph: "Ciel couvert, lumière douce" },
   { k: "credit", label: "Crédit photo", ph: "@photographe" },
   { k: "source_url", label: "Source", ph: "https://…" },
+  { k: "notes", label: "Notes", ph: "", long: true },
 ];
 
 /** Mood board d'une destination : galerie par catégories, chaque inspiration a sa fiche. */
@@ -57,8 +79,22 @@ export function MoodBoard({ destId, d }: { destId: string; d?: Destination }) {
   useEffect(() => { load(); loadCats(); loadStops(); }, [load, loadCats, loadStops]);
   useEffect(() => { if (open) setOpen((items ?? []).find((m) => m.id === open.id) ?? null); }, [items]); // eslint-disable-line
 
-  const shown = useMemo(() => (items ?? []).filter((m) => filter === "all" || (filter === "none" ? !m.category_id : m.category_id === filter)), [items, filter]);
-  const n = (id: string) => (items ?? []).filter((m) => (id === "none" ? !m.category_id : m.category_id === id)).length;
+  const valid = (m: Mood) => catsOf(m).filter((c) => cats.some((x) => x.id === c));
+  const ordered = useMemo(() => [...(items ?? [])].sort((a, b) => (a.position ?? 1e15) - (b.position ?? 1e15) || String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))), [items]);
+  const shown = useMemo(() => ordered.filter((m) => filter === "all" || (filter === "none" ? !valid(m).length : catsOf(m).includes(filter))), [ordered, filter, cats]); // eslint-disable-line
+  const n = (id: string) => (items ?? []).filter((m) => (id === "none" ? !valid(m).length : catsOf(m).includes(id))).length;
+  // Réorganiser : appui long sur une vignette, puis la lâcher sur une autre (elle se place avant)
+  const { drag, handlers, wasDrag } = useLongPressDrag(async (id, target) => {
+    if (!target.startsWith("mood:")) return;
+    const to = target.slice(5); if (to === id) return;
+    const list = ordered.filter((m) => m.id !== id);
+    const at = list.findIndex((m) => m.id === to);
+    const moving = ordered.find((m) => m.id === id); if (!moving || at < 0) return;
+    list.splice(at, 0, moving);
+    const next = list.map((m, i) => ({ ...m, position: i + 1 }));
+    setItems(next);
+    await Promise.all(next.filter((m) => ordered.find((o) => o.id === m.id)?.position !== m.position).map((m) => supabase.from("mood_photos").update({ position: m.position }).eq("id", m.id)));
+  });
 
   async function add(files: FileList | null) {
     if (!files?.length) return;
@@ -66,7 +102,8 @@ export function MoodBoard({ destId, d }: { destId: string; d?: Destination }) {
     for (const f of Array.from(files)) {
       try {
         const ref = await savePhoto(f);
-        await supabase.from("mood_photos").insert({ destination_id: destId, ref, category_id: filter !== "all" && filter !== "none" ? filter : null });
+        const c = filter !== "all" && filter !== "none" ? filter : null;
+        await supabase.from("mood_photos").insert({ destination_id: destId, ref, category_id: c, category_ids: c ? [c] : [] });
       } catch { /* ignorée */ }
       setBusy((x) => x - 1);
     }
@@ -94,11 +131,13 @@ export function MoodBoard({ destId, d }: { destId: string; d?: Destination }) {
         <p className="hint">{items.length === 0 ? "Ajoutez vos inspirations : architecture, points de vue, ambiances, idées de reels…" : "Aucune inspiration dans cette catégorie. « + Photos » les y ajoute directement."}</p>
       )}
       {shown.length > 0 && (
-        <div className="mb-grid">
-          {shown.map((m) => (
-            <button key={m.id} className="mb-tile" onClick={() => setOpen(m)}>
-              <Photo src={m.ref} />
-              {(m.title || m.place_name) && <span className="mb-tile-cap">{m.title || m.place_name}</span>}
+        <div className="mb-mosaic">
+          {shown.map((m, i) => (
+            <button key={m.id} className={`mb-t ${drag?.id === m.id ? "lifted" : ""} ${drag?.over === `mood:${m.id}` && drag.id !== m.id ? "over" : ""}`}
+              style={{ ...tileSpan(m, i), ["--fx" as string]: `${(m.focal_x ?? 0.5) * 100}%`, ["--fy" as string]: `${(m.focal_y ?? 0.5) * 100}%` }}
+              data-drop={`mood:${m.id}`} {...handlers(m.id)} onClick={() => { if (!wasDrag()) setOpen(m); }}>
+              <Photo src={m.ref} thumb />
+              {(m.video_idea || m.reel_concept) && <span className="mb-t-v" aria-label="Idée vidéo">▶</span>}
               {(m.photos?.length ?? 0) > 0 && <span className="mb-tile-n">{(m.photos?.length ?? 0) + 1}</span>}
             </button>
           ))}
@@ -119,7 +158,7 @@ function MoodSheet({ m, d, cats, stops, onClose, onChanged }: { m: Mood; d?: Des
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (!edit) setV(m); }, [m, edit]);
   const pics = [m.ref, ...(m.photos ?? [])];
-  const cat = cats.find((c) => c.id === m.category_id);
+  const mcats = cats.filter((c) => catsOf(m).includes(c.id));
   const stop = stops.find((s) => s.id === m.stop_id);
   const filled = FIELDS.filter((f) => m[f.k]);
 
@@ -128,7 +167,10 @@ function MoodSheet({ m, d, cats, stops, onClose, onChanged }: { m: Mood; d?: Des
     const patch: Partial<Mood> = {};
     for (const f of FIELDS) patch[f.k] = ((v[f.k] as string | null | undefined)?.toString().trim() || null) as never;
     patch.title = v.title?.trim() || null;
-    patch.category_id = v.category_id || null;
+    const ids = catsOf(v);
+    patch.category_ids = ids; patch.category_id = ids[0] ?? null;
+    patch.lieux = (v.lieux ?? []).map((x) => x.trim()).filter(Boolean);
+    Object.assign(patch, { tile_size: v.tile_size ?? null, frame: v.frame ?? null, focal_x: v.focal_x ?? 0.5, focal_y: v.focal_y ?? 0.5 });
     patch.stop_id = v.stop_id || null;
     patch.place_id = v.place_id || null;
     if (patch.place_id && v.lat != null) Object.assign(patch, { lat: v.lat, lng: v.lng });
@@ -175,14 +217,15 @@ function MoodSheet({ m, d, cats, stops, onClose, onChanged }: { m: Mood; d?: Des
         {!edit ? (
           <>
             <div className="mb-head">
-              {cat && <p className="mb-eb">{cat.name}</p>}
+              {mcats.length > 0 && <p className="mb-eb">{mcats.map((c) => c.name).join(" · ")}</p>}
               <h2>{m.title || m.place_name || "Inspiration"}</h2>
             </div>
-            {filled.length === 0 && !stop && <p className="hint">Touchez « Modifier » pour ajouter le lieu, l'idée de prise de vue, le moment idéal…</p>}
+            {filled.length === 0 && !stop && !m.lieux?.length && <p className="hint">Touchez « Modifier » pour ajouter le lieu, l'idée de prise de vue, le moment idéal…</p>}
             <dl className="mb-info">
               {filled.map((f) => (
                 <div key={f.k}><dt>{f.label}</dt><dd>{f.k === "source_url" ? <a href={String(m[f.k])} target="_blank" rel="noreferrer">{String(m[f.k]).replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)} ↗</a> : String(m[f.k])}</dd></div>
               ))}
+              {!!m.lieux?.length && <div><dt>Lieux associés</dt><dd className="mb-lieux">{m.lieux.map((l) => <span key={l}>{l}</span>)}</dd></div>}
               <PlaceUses placeId={m.place_id} self={m.id} />
               {stop && <div><dt>Étape du programme</dt><dd>Jour {stop.day} · {stop.title}{stop.plan === "pluie" ? " (pluie)" : ""}</dd></div>}
             </dl>
@@ -201,11 +244,32 @@ function MoodSheet({ m, d, cats, stops, onClose, onChanged }: { m: Mood; d?: Des
               <button className="link-btn danger-link" onClick={() => removePic(idx)}>Retirer cette photo</button>
             </div>
             <label className="field"><span>Titre</span><input value={v.title ?? ""} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="La rotonde d'Asplund" /></label>
-            <label className="field"><span>Catégorie</span>
-              <select value={v.category_id ?? ""} onChange={(e) => setV({ ...v, category_id: e.target.value || null })}>
-                <option value="">Sans catégorie</option>
-                {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+            <div className="field"><span>Catégories (plusieurs possibles)</span>
+              <div className="mb-chips">
+                {cats.map((c) => { const on = catsOf(v).includes(c.id); return (
+                  <button key={c.id} type="button" className={on ? "on" : ""} onClick={() => setV({ ...v, category_ids: on ? catsOf(v).filter((x) => x !== c.id) : [...catsOf(v), c.id], category_id: null })}>{c.name}</button>
+                ); })}
+              </div>
+            </div>
+            <div className="field"><span>Dans la mosaïque</span>
+              <div className="mb-chips">
+                {([[null, "Taille auto"], ["s", "Petite"], ["m", "Moyenne"], ["l", "Grande"], ["xl", "Pleine largeur"]] as const).map(([k, l]) => (
+                  <button key={l} type="button" className={(v.tile_size ?? null) === k ? "on" : ""} onClick={() => setV({ ...v, tile_size: k })}>{l}</button>
+                ))}
+              </div>
+              <div className="mb-chips">
+                {([[null, "Cadre auto"], ["carre", "Carré"], ["portrait", "Portrait"], ["paysage", "Paysage"]] as const).map(([k, l]) => (
+                  <button key={l} type="button" className={(v.frame ?? null) === k ? "on" : ""} onClick={() => setV({ ...v, frame: k })}>{l}</button>
+                ))}
+              </div>
+              <small className="hint">Point focal : touchez la photo ci-dessous à l'endroit qui doit rester visible dans la vignette.</small>
+              <div className="mb-focal" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setV({ ...v, focal_x: +((e.clientX - r.left) / r.width).toFixed(3), focal_y: +((e.clientY - r.top) / r.height).toFixed(3) }); }}>
+                <Photo src={m.ref} />
+                <i style={{ left: `${(v.focal_x ?? 0.5) * 100}%`, top: `${(v.focal_y ?? 0.5) * 100}%` }} />
+              </div>
+            </div>
+            <label className="field"><span>Lieux associés (un par ligne)</span>
+              <textarea rows={2} value={(v.lieux ?? []).join("\n")} onChange={(e) => setV({ ...v, lieux: e.target.value.split("\n") })} placeholder={"Stadion\nKungsträdgården\nT-Centralen"} />
             </label>
             {FIELDS.map((f) => (
               <label key={f.k} className="field"><span>{f.label}</span>

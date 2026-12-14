@@ -1195,3 +1195,23 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vfeed-cell.lifted { opacity: .3; }
 .vfeed-cell .feed-multi { position: absolute; top: 3px; right: 3px; transform: scale(.7); }
 .photo-wait { position: absolute; inset: 0; background: #EFE3DC; }
+
+/* Mood board : mosaïque façon Pinterest (tailles et cadres variés, point focal) */
+.mb-mosaic { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 38px; grid-auto-flow: dense; gap: 6px; }
+@media (min-width: 700px) { .mb-mosaic { grid-template-columns: repeat(6, 1fr); grid-auto-rows: 48px; } }
+.mb-t { position: relative; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #EFE3DC; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .15s, box-shadow .15s; }
+.mb-t img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--fx) var(--fy); transition: transform .4s; }
+.mb-t:hover img { transform: scale(1.03); }
+.mb-t.lifted { opacity: .35; }
+.mb-t.over { box-shadow: -4px 0 0 var(--accent); }
+.mb-t-v { position: absolute; left: 6px; bottom: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,251,248,.85); color: var(--ink); font-size: 8px; }
+.mb-pic img { object-fit: contain; }
+.mb-pic { background: #F3EAE4; }
+.mb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mb-chips button { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 500 12.5px var(--sans); cursor: pointer; }
+.mb-chips button.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.mb-focal { position: relative; margin-top: 6px; border-radius: 12px; overflow: hidden; cursor: crosshair; background: #F3EAE4; }
+.mb-focal img { display: block; width: 100%; height: auto; }
+.mb-focal i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--accent), 0 2px 6px rgba(0,0,0,.3); pointer-events: none; }
+.mb-lieux { display: flex; flex-wrap: wrap; gap: 5px; }
+.mb-lieux span { padding: 3px 10px; border-radius: 999px; background: #F3E6E0; font-size: 12.5px; }
