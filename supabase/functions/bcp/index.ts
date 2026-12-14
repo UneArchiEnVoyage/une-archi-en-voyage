@@ -560,7 +560,7 @@ const tools: Tool[] = [
   },
   {
     name: "voir_photos", title: "Voir les miniatures des photos", write: false,
-    description: "Montre les photos d'À trier (ou d'une destination) : chaque miniature (≈ 400 px) est jointe directement à la réponse, pour être regardée. Aucun lien n'est donné, donc rien ne peut être téléchargé depuis ici. Les originaux restent privés et ne sont jamais donnés. Une photo seulement présente sur l'iPhone, pas encore envoyée dans le cloud, n'a pas de miniature : le statut l'indique.",
+    description: "À utiliser de soi-même dès que Maëlig parle de photos non classées ou à trier, pour une destination ou pour toutes. Montre les photos d'À trier (ou d'une destination) : chaque miniature (≈ 400 px) est jointe directement à la réponse, pour être regardée. Aucun lien n'est donné, donc rien ne peut être téléchargé depuis ici. Les originaux restent privés et ne sont jamais donnés. Une photo seulement présente sur l'iPhone, pas encore envoyée dans le cloud, n'a pas de miniature : le statut l'indique.",
     inputSchema: obj({
       destination: { type: "string", description: "Nom de la destination (facultatif)" },
       classement: { type: "string", enum: ["non_classees", "toutes_a_trier"], description: "non_classees (défaut) = sans section ; toutes_a_trier = toutes les photos pas encore placées dans un carrousel" },
@@ -592,7 +592,7 @@ const tools: Tool[] = [
   },
   {
     name: "voir_carrousels", title: "Voir les carrousels et leurs couvertures", write: false,
-    description: "Montre les carrousels (posts) d'une destination, ou un carrousel précis : chaque photo est numérotée (1 = couverture) et sa miniature est jointe à la réponse (12 images au maximum par réponse). Les originaux restent privés.",
+    description: "À utiliser de soi-même dès que Maëlig parle de ses carrousels, de leurs couvertures ou de leur ordre. Montre les carrousels (posts) d'une destination, ou un carrousel précis : chaque photo est numérotée (1 = couverture) et sa miniature est jointe à la réponse (12 images au maximum par réponse). Les originaux restent privés.",
     inputSchema: obj({
       destination: { type: "string", description: "Nom de la destination (facultatif)" },
       post: { type: "string", description: "Identifiant d'un carrousel précis (facultatif)" },
@@ -732,7 +732,7 @@ const tools: Tool[] = [
   },
   {
     name: "trier_photos", title: "Trier des photos", write: true,
-    description: "Renseigne le tri de photos d'À trier : couleur (vert = à conserver, orange = à revoir, rouge = à écarter, aucune = effacer), commentaire (vide = effacer), et carrousel suggéré (post = identifiant d'un carrousel, aucune = effacer). Ne supprime rien et ne place rien : pour placer, utiliser valider_suggestions ou placer_photos.",
+    description: "À utiliser de soi-même dès que Maëlig demande de trier, marquer, colorer ou commenter des photos (vert, orange, rouge, commentaire, suggestion de carrousel). Renseigne le tri de photos d'À trier : couleur (vert = à conserver, orange = à revoir, rouge = à écarter, aucune = effacer), commentaire (vide = effacer), et carrousel suggéré (post = identifiant d'un carrousel, aucune = effacer). Ne supprime rien et ne place rien : pour placer, utiliser valider_suggestions ou placer_photos.",
     inputSchema: obj({
       ids: { type: "array", items: { type: "string" }, description: "Identifiants des photos d'À trier" },
       couleur: { type: "string", enum: ["vert", "orange", "rouge", "aucune"] },
@@ -761,7 +761,7 @@ const tools: Tool[] = [
   },
   {
     name: "valider_suggestions", title: "Valider les carrousels suggérés", write: true,
-    description: "Place dans leur carrousel suggéré les photos d'À trier qui ont une suggestion (ids facultatifs ; sinon toutes les photos de la destination avec une suggestion). Une photo placée n'a plus de suggestion. Ne supprime rien.",
+    description: "À utiliser quand Maëlig valide les suggestions ou demande de ranger les photos suggérées dans leurs carrousels. Place dans leur carrousel suggéré les photos d'À trier qui ont une suggestion (ids facultatifs ; sinon toutes les photos de la destination avec une suggestion). Une photo placée n'a plus de suggestion. Ne supprime rien.",
     inputSchema: obj({
       destination: { type: "string", description: "Nom de la destination (facultatif)" },
       ids: { type: "array", items: { type: "string" }, description: "Photos précises (facultatif)" },
@@ -815,6 +815,13 @@ const tools: Tool[] = [
 tools.push(...makeGeneric(db));
 
 const INSTRUCTIONS =
+  "COMPORTEMENT : Maëlig n'a pas à te nommer les commandes. Dès qu'elle parle de ses photos (non classées, « à trier », " +
+  "couleur ou point vert/orange/rouge, commentaire, carrousel suggéré, couverture, carrousels, doublons, ranger ou déplacer une photo), " +
+  "utilise toi-même les commandes voir_photos, voir_carrousels, trier_photos, valider_suggestions, placer_photos, " +
+  "retirer_du_carrousel, ordonner_carrousel ou doublons, pour n'importe quelle destination, sans attendre qu'on te le redemande. " +
+  "Regarder les photos et les trier (point, commentaire, suggestion) : fais-le directement. " +
+  "Valider une suggestion ou déplacer des photos dans un carrousel : fais-le quand Maëlig le demande ou le valide clairement, sinon propose-le. " +
+  "Ne supprime jamais une photo sans son accord explicite (confirmation SUPPRIMER). " +
   "Studio Instagram de Maëlig (@unearchienvoyage, architecte d'intérieur, voyage et architecture). " +
   "Les posts sont rangés par destination (bloc éditorial), avec une rubrique et un format. " +
   "Avancement : idee, a_preparer, en_creation, pret, programme, publie. Les dates sont à l'heure de Paris. " +
