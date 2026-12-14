@@ -279,6 +279,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [err, setErr] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
+  const [autoBefore, setAutoBefore] = useState<Adjust | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [hslSel, setHslSel] = useState(0);
   const [brush, setBrush] = useState(0.025);
@@ -345,7 +346,14 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     try { const ref = await restoreOriginal(source.edit); onDone?.(ref); onClose(); } catch { setErr("Impossible de restaurer pour le moment."); }
     setSaving(false);
   }
-  function auto() { if (bmp) { setA({ ...a, ...autoLook(bmp) }); setNote("Retouche automatique appliquée : ajustez ensuite les curseurs si besoin (↶ pour annuler)."); } }
+  // La baguette applique la retouche automatique ; la reprendre une seconde fois la retire (retour aux réglages d'avant)
+  function auto() {
+    if (!bmp) return;
+    if (autoBefore) { setA(autoBefore); setAutoBefore(null); setNote("Retouche automatique retirée."); return; }
+    setAutoBefore(a);
+    setA({ ...a, ...autoLook(bmp) });
+    setNote("Retouche automatique appliquée : rappuyez sur ✦ pour la retirer (↶ pour annuler).");
+  }
   async function importLr(files: FileList | null) {
     if (!files?.length) return;
     const done: string[] = [], skipped: string[] = [], ign = new Set<string>();
@@ -427,7 +435,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         </div>
         {tab === "light" && (
           <div className="pe-subrow">
-            <button className="pe-wand" onClick={auto} disabled={!bmp} aria-label="Retouche automatique" title="Retouche automatique">✦</button>
+            <button className={`pe-wand ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"}>✦</button>
           </div>
         )}
         {cur && cur.items.map((s) => (
