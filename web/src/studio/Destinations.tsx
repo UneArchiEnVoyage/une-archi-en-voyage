@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
-import { DEPARTMENTS, DEST_KINDS, DEST_STATUSES, SEASONS, durationOf, seasonOf, shortDate, statusLabel, tripDates, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
+import { postName, DEPARTMENTS, DEST_KINDS, DEST_STATUSES, SEASONS, durationOf, seasonOf, shortDate, statusLabel, tripDates, type Bloc, type Collab, type Destination, type Idea, type Post } from "./model";
 import { savePhoto } from "./localPhotos";
 import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
@@ -288,7 +288,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
                 <li key={p!.id}>
                   <button onClick={() => onOpenPost(p!)}>
                     <span className="post-thumb"><Photo src={p!.photos[0]} /></span>
-                    <span className="post-text"><b>{p!.title || p!.rubrique || "Post sans titre"}</b><small>{[p!.rubrique, p!.scheduled_at && shortDate(p!.scheduled_at)].filter(Boolean).join(" · ")}</small></span>
+                    <span className="post-text"><b>{postName(p!, p!.rubrique || "Post sans bloc")}</b><small>{[p!.rubrique, p!.scheduled_at && shortDate(p!.scheduled_at)].filter(Boolean).join(" · ")}</small></span>
                     <span className={`status-pill s-${p!.status}`}>{statusLabel(p!.status)}</span>
                   </button>
                 </li>
@@ -551,13 +551,13 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
       <div className="bloc-nine fiche-grid">
         {cells.slice(0, 9).map((p, d) => p ? (
           <button key={p.id} className="nine-cell" onClick={() => onOpenPost(p)}>
-            <Photo src={p.photos[0]} label={p.title || ""} />
+            <Photo src={p.photos[0]} label={p.slot_label || p.title || ""} />
             {p.scheduled_at && <b className="feed-date">{shortDate(p.scheduled_at)}</b>}
           </button>
         ) : (
-          <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter le post n°${d + 1}`}
-            onClick={() => onOpenPost({ bloc_id: bloc.id, destination_id: destId, position: 9 - d })}>
-            <Icon name="plus" size={16} /><small>{d + 1}</small>
+          <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter Bloc ${num} – Post ${d + 1}`}
+            onClick={() => onOpenPost({ bloc_id: bloc.id, destination_id: destId, position: 9 - d, slot_label: `Bloc ${num} – Post ${d + 1}` })}>
+            <Icon name="plus" size={16} /><small>Bloc {num} – Post {d + 1}</small>
           </button>
         ))}
       </div>

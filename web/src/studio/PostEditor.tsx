@@ -110,7 +110,8 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
           </label>
         </div>
 
-        <label className="field"><span>Titre (pour vous)</span>
+        {draft.slot_label && <p className="post-slot">{draft.slot_label}<small>numérotation automatique</small></p>}
+        <label className="field"><span>Titre personnalisé (facultatif)</span>
           <input value={draft.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Ex. Les toits de Gamla Stan" />
         </label>
 

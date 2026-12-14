@@ -21,7 +21,7 @@ export type GTool = { name: string; title: string; description: string; inputSch
 const HIDDEN_TABLES = new Set(["share_tokens", "instagram_link", "mcp_trash", "mcp_migrations"]);
 /** Champs jamais exposés ni modifiables. */
 const SECRET_COL = /(^|_)(token|secret|password|access_key|api_key)($|_)/i;
-const READ_ONLY = new Set(["user_id", "created_at", "updated_at"]);
+const READ_ONLY = new Set(["user_id", "created_at", "updated_at", "slot_label"]);
 /** Champs photo : une photo privée de l'appli n'est jamais transmise, seules les adresses https le sont. */
 const PHOTO_COL = /(^|_)(photo|photos|cover_url|ref|image|images)$/i;
 // « documents » (billets, PDF) : fichiers privés, seuls leurs noms sont transmis (voir clean)

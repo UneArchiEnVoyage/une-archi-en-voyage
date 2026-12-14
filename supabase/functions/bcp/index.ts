@@ -81,7 +81,7 @@ async function blocNames(uid: string) {
 // Jamais de photo ni d'adresse de photo dans les réponses.
 function cleanPost(p: Record<string, unknown>, names: Map<string, string>, blocs: Map<string, string>) {
   return {
-    id: p.id, titre: p.title, destination: names.get(p.destination_id as string) ?? null,
+    id: p.id, numero: p.slot_label ?? null, titre: p.title, destination: names.get(p.destination_id as string) ?? null,
     bloc: blocs.get(p.bloc_id as string) ?? null, rubrique: p.rubrique,
     format: p.format, avancement: p.status, date_prevue: p.scheduled_at, legende: p.caption,
     lien_canva: p.canva_url ?? null, nb_photos: Array.isArray(p.photos) ? p.photos.length : 0,
@@ -570,6 +570,7 @@ const INSTRUCTIONS =
   "toujours à jour. Les commandes génériques (lister, lire, creer, modifier, supprimer, reordonner, exporter, importer, " +
   "corbeille, restaurer) fonctionnent sur toutes les rubriques. Pour un itinéraire, créer des étapes dans la rubrique " +
   "« itineraire » (une étape par lieu, avec jour, heure, plan beau/pluie, note et idée de prise de vue) plutôt que du texte dans les notes. " +
+  "Publications : chaque post a une numérotation automatique « Bloc N – Post M » (champ slot_label / numero), calculée selon sa position réelle et mise à jour seule à chaque déplacement ; ne jamais l'écrire dans le titre, qui est un titre personnalisé facultatif. " +
   "Itinéraire : une étape a aussi catégorie, durée, tarif par personne et devise, horaires d'ouverture, site, lien et statut de réservation, trajet vers l'étape suivante (travel) et photos. Déplacer une étape = modifier son jour (day) et sa position ; la dupliquer = la créer à nouveau dans un autre plan ou jour. " +
   "Mood board : chaque inspiration (rubrique mood_board) a une catégorie (categories_mood_board), un lieu, une idée de prise de vue, un angle, un moment et une météo idéals, et peut être reliée à une étape (stop_id). " +
   "Réservations (rubrique reservations) et budget (rubrique budget, lignes prevu ou reel, taux de conversion vers l'euro) sont reliables aux étapes ; une réservation ne compte dans le budget que via une ligne liée (reservation_id). " +

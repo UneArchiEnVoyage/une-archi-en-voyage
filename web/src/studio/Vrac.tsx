@@ -72,7 +72,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     await supabase.from("vrac_photos").delete().in("id", rows.map((r) => r.id));
     setItems((x) => (x ?? []).filter((i) => !ids.includes(i.id)));
     setSel([]);
-    setUndo({ postId: t.p.id, prev, refs: rows.map((r) => r.ref), label: t.p.title || t.label });
+    setUndo({ postId: t.p.id, prev, refs: rows.map((r) => r.ref), label: t.p.slot_label || t.p.title || t.label });
   }
 
   async function cancelLast() {
@@ -128,7 +128,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                 <button key={t.p.id} data-drop={t.p.id} className={`vrac-post ${drag?.over === t.p.id ? "over" : ""}`}
                   onClick={() => (sel.length ? send(sel, t) : onOpenPost(t.p))}>
                   <span className="vrac-cover">{t.p.photos[0] ? <Photo src={t.p.photos[0]} /> : <small>Couverture</small>}</span>
-                  <b>{t.p.title || t.p.rubrique || t.label}</b>
+                  <b>{t.p.slot_label || t.p.title || t.label}</b>
                   <small>{t.label} · {t.p.photos.length} photo{t.p.photos.length > 1 ? "s" : ""}</small>
                 </button>
               ))}

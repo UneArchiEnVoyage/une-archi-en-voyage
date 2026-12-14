@@ -35,6 +35,8 @@ export interface Post {
   bloc_id: string | null;
   canva_url: string | null;
   title: string | null;
+  /** Numérotation automatique « Bloc N – Post M », calculée par la base (lecture seule). */
+  slot_label?: string | null;
   caption: string | null;
   rubrique: string | null;
   format: PostFormat;
@@ -162,4 +164,9 @@ export function toLocalInput(iso: string | null): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Nom affiché d'une publication : numérotation automatique, puis titre personnalisé s'il y en a un. */
+export function postName(p: Partial<Post>, fallback = "Post"): string {
+  return [p.slot_label, p.title].filter(Boolean).join(" · ") || fallback;
 }

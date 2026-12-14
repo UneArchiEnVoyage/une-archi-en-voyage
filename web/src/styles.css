@@ -974,3 +974,6 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .resa-docs.edit .resa-doc { width: 78px; }
 .resa-docs.edit .resa-doc-ic { width: 78px; height: 96px; }
 .resa-docs.edit .resa-doc.add { width: 78px; height: 96px; }
+.post-slot { margin: 0; display: flex; align-items: baseline; gap: 8px; font: italic 500 20px var(--serif); color: var(--accent); }
+.post-slot small { font: 400 11px var(--sans); color: var(--muted); font-style: normal; }
+.nine-cell.empty small, .feed-slot small { font-size: 9.5px; line-height: 1.2; text-align: center; padding: 0 4px; }

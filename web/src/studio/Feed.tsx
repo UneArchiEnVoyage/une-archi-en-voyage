@@ -59,6 +59,14 @@ export function layoutBloc(blocPosts: Post[]): { cells: (Post | null)[]; num: Ma
 export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, onAccount }: Props) {
   const [mode, setMode] = useState<"feed" | "apercu" | "blocs">("feed");
   const [showEmpty, setShowEmpty] = useState(false);
+  // Numéro de chaque bloc dans sa destination (Bloc 1, Bloc 2…), comme la numérotation automatique des posts
+  const blocNum = useMemo(() => {
+    const m = new Map<string, number>();
+    const byDest = new Map<string, Bloc[]>();
+    for (const b of blocs) { const k = b.destination_id ?? ""; byDest.set(k, [...(byDest.get(k) ?? []), b]); }
+    for (const list of byDest.values()) [...list].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)).forEach((b, i) => m.set(b.id, i + 1));
+    return m;
+  }, [blocs]);
   const [toast, setToast] = useState<{ text: string; actions: { label: string; run?: () => void }[] } | null>(null);
   const applyUpdates = async (ups: { id: string; patch: Partial<Post> }[]) => {
     if (!ups.length) return;
@@ -325,7 +333,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
                   <div className="bloc-nine">
                     {layoutBloc(bp).cells.filter((p): p is Post => !!p).map((p) => (
                       <button key={p.id} className="nine-cell" onClick={() => onOpen(p)}>
-                        <Photo src={p.photos[0]} label={p.title || ""} />
+                        <Photo src={p.photos[0]} label={p.slot_label || p.title || ""} />
                       </button>
                     ))}
                   </div>
@@ -365,11 +373,12 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             if (c.kind === "slot") {
               const key = `slot:${c.group}:${c.num}`;
               const bloc = blocs.find((b) => b.id === c.group);
+              const slotName = `Bloc ${blocNum.get(c.group) ?? "?"} – Post ${10 - c.num}`;
               return (
                 <li key={key} data-key={key} className={`feed-slot ${drag?.over === key ? "over" : ""}`}>
-                  <button onClick={() => reorder ? tapInReorder(key) : onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter le post n°${10 - c.num} de ce bloc`}>
+                  <button onClick={() => reorder ? tapInReorder(key) : onOpen({ bloc_id: c.group, destination_id: bloc?.destination_id ?? null, position: c.num })} aria-label={`Ajouter ${slotName}`}>
                     <Icon name="plus" size={18} />
-                    <small>{10 - c.num}</small>
+                    <small>{slotName}</small>
                   </button>
                 </li>
               );
@@ -379,7 +388,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               <li key={p.id} data-key={p.id} {...pressHandlers(p.id)}
                 className={`upcoming ${picked === p.id ? "picked" : ""} ${drag?.id === p.id ? "dragging" : ""} ${drag?.over === p.id && drag.id !== p.id ? "over" : ""}`}>
                 <button className="feed-tile" onClick={() => { if (justDropped.current || drag) return; if (reorder) tapInReorder(p.id); else onOpen(p); }}>
-                  <Photo src={p.photos[0]} label={p.title || destName(p.destination_id) || "Post"} />
+                  <Photo src={p.photos[0]} label={p.slot_label || p.title || destName(p.destination_id) || "Post"} />
                   {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
                   {mode === "feed" && <b className="feed-date">{p.scheduled_at ? shortDate(p.scheduled_at) : "à dater"}</b>}
                 </button>
@@ -407,7 +416,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               {shownPublished.map((p) => (
                 <li key={p.id}>
                   <button className="feed-tile" onClick={() => !reorder && onOpen(p)}>
-                    <Photo src={p.photos[0]} label={p.title || "Post"} />
+                    <Photo src={p.photos[0]} label={p.slot_label || p.title || "Post"} />
                   </button>
                 </li>
               ))}
@@ -427,7 +436,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
       )}
       {drag && draggedPost && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>
-          <Photo src={draggedPost.photos[0]} label={draggedPost.title || "Post"} />
+          <Photo src={draggedPost.photos[0]} label={draggedPost.slot_label || draggedPost.title || "Post"} />
         </div>
       )}
     </div>

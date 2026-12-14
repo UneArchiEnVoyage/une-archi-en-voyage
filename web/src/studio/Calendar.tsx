@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
-import { statusLabel, type Destination, type Post } from "./model";
+import { postName, statusLabel, type Destination, type Post } from "./model";
 import { Photo } from "./Photo";
 import { useLongPressDrag } from "./useLongPressDrag";
 import { moveToDate, sameTimeOn } from "./dateSync";
@@ -93,7 +93,7 @@ export function Calendar({ posts, destinations, onOpen, onNew, setPosts }: {
       )}
       {drag && dragged && (
         <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>
-          <Photo src={dragged.photos[0]} label={dragged.title || "Post"} />
+          <Photo src={dragged.photos[0]} label={dragged.slot_label || dragged.title || "Post"} />
         </div>
       )}
     </div>
@@ -111,7 +111,7 @@ function PostRows({ posts, dest, onOpen, handlers, dragging }: {
           <button onClick={() => onOpen(p)}>
             <span className="post-thumb"><Photo src={p.photos[0]} /></span>
             <span className="post-text">
-              <b>{p.title || p.rubrique || "Post sans titre"}</b>
+              <b>{postName(p, p.rubrique || "Post sans bloc")}</b>
               <small>{[dest(p.destination_id), p.scheduled_at && new Date(p.scheduled_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}</small>
             </span>
             <span className={`status-pill s-${p.status}`}>{statusLabel(p.status)}</span>
