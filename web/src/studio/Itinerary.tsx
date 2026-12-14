@@ -28,8 +28,12 @@ const fmtPrice = (p?: number | null, c?: string | null) => (p == null ? "" : `${
 const PLANS: { id: Plan; label: string }[] = [
   { id: "beau", label: "Beau temps" },
   { id: "pluie", label: "Pluie" },
-  { id: "reel", label: "Mon itinéraire" },
+  { id: "reel", label: "Réalisé" },
 ];
+type View = Plan | "tout";
+const VIEWS: { id: View; label: string }[] = [{ id: "tout", label: "Tout" }, ...PLANS];
+const toMin = (t?: string | null) => { const m = t?.match(/(\d{1,2})\s*[h:]\s*(\d{0,2})/i); return m ? Number(m[1]) * 60 + Number(m[2] || 0) : null; };
+const norm = (x?: string | null) => (x ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const DAYS_FR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
@@ -37,7 +41,13 @@ const Sun = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" st
 const Rain = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 18 0z" /><path d="M12 12v7a2 2 0 0 1-4 0" /></svg>;
 const Pen = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>;
 const Camera = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.5" /></svg>;
-const PLAN_ICON: Record<Plan, () => JSX.Element> = { beau: Sun, pluie: Rain, reel: Pen };
+const Cloud = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18h10a4 4 0 0 0 .4-8 6 6 0 0 0-11.3 1.5A3.3 3.3 0 0 0 7 18z" /></svg>;
+const All = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h10" /></svg>;
+const PLAN_ICON: Record<View, () => JSX.Element> = { tout: All, beau: Sun, pluie: Rain, reel: Pen };
+/** Scénario d'une activité dans la vue « Tout » (ce sont les programmes, pas la météo réelle). */
+const SCEN: Record<"beau" | "pluie" | "tous", { label: string; I: () => JSX.Element }> = {
+  beau: { label: "Beau temps", I: Sun }, pluie: { label: "Alternative pluie", I: Rain }, tous: { label: "Tous temps", I: Cloud },
+};
 
 /** Lien Google Maps vers l'étape (coordonnées si connues, sinon recherche par nom). */
 export function mapsUrl(s: Pick<Stop, "lat" | "lng" | "title" | "address">, d: Destination) {
@@ -63,7 +73,8 @@ function dayLabel(d: Destination, n: number) {
 export function Itinerary({ d }: { d: Destination }) {
   const [stops, setStops] = useState<Stop[] | null>(null);
   const [missing, setMissing] = useState(false);
-  const [plan, setPlan] = useState<Plan>("beau");
+  const [view, setPlan] = useState<View>("tout");
+  const plan: Plan = view === "tout" ? "beau" : view;
   const [day, setDay] = useState(1);
   const [editing, setEditing] = useState<Partial<Stop> | null>(null);
   const [viewing, setViewing] = useState<Stop | null>(null);
@@ -95,8 +106,35 @@ export function Itinerary({ d }: { d: Destination }) {
     if (today >= 1 && today <= nDays) setDay(today);
   }, [d.start_date, nDays]);
 
-  const list = useMemo(() => (stops ?? []).filter((s) => s.plan === plan && s.day === day).sort((a, b) => a.position - b.position), [stops, plan, day]);
-  const count = (p: Plan, n: number) => (stops ?? []).filter((s) => s.plan === p && s.day === n).length;
+  // Vue « Tout » : beau temps et pluie ensemble, dans l'ordre des horaires ; une activité identique
+  // (même nom et même horaire) dans les deux programmes n'apparaît qu'une fois, en « Tous temps »
+  const scen = useMemo(() => {
+    const m = new Map<string, "beau" | "pluie" | "tous">();
+    if (view !== "tout") return m;
+    const day1 = (stops ?? []).filter((s) => s.day === day);
+    const pl = day1.filter((s) => s.plan === "pluie");
+    for (const b of day1.filter((s) => s.plan === "beau")) {
+      const twin = pl.find((p) => norm(p.title) && norm(p.title) === norm(b.title) && (p.time ?? "") === (b.time ?? "") && !m.has(p.id));
+      if (twin) { m.set(b.id, "tous"); m.set(twin.id, "hidden" as never); } else m.set(b.id, "beau");
+    }
+    for (const p of pl) if (!m.has(p.id)) m.set(p.id, "pluie");
+    return m;
+  }, [stops, day, view]);
+  const list = useMemo(() => {
+    const day1 = (stops ?? []).filter((s) => s.day === day);
+    if (view !== "tout") return day1.filter((s) => s.plan === view).sort((a, b) => a.position - b.position);
+    // Une activité sans horaire se place après la précédente de son programme
+    const keyed: { s: Stop; k: number }[] = [];
+    for (const p of ["beau", "pluie"] as const) {
+      let last = -1;
+      day1.filter((s) => s.plan === p).sort((a, b) => a.position - b.position).forEach((s, i) => {
+        const t = toMin(s.time); if (t != null) last = t;
+        if (scen.get(s.id) !== ("hidden" as never)) keyed.push({ s, k: (t ?? last) + i * 0.001 + (p === "pluie" ? 0.0005 : 0) });
+      });
+    }
+    return keyed.sort((a, b) => a.k - b.k).map((x) => x.s);
+  }, [stops, view, day, scen]);
+  const count = (p: View, n: number) => (stops ?? []).filter((s) => (p === "tout" ? s.plan !== "reel" : s.plan === p) && s.day === n).length;
 
   // Place sur la carte les étapes sans position (une requête par seconde, règle d'OpenStreetMap)
   const geoBusy = useRef(false);
@@ -207,7 +245,7 @@ export function Itinerary({ d }: { d: Destination }) {
     </>
   );
 
-  const PlanIcon = PLAN_ICON[plan];
+  const PlanIcon = PLAN_ICON[view];
   const lbl = dayLabel(d, day);
 
   return (
@@ -215,14 +253,14 @@ export function Itinerary({ d }: { d: Destination }) {
       <div className="section-row"><h3>Itinéraire</h3></div>
 
       <div className="itin-switch" role="tablist">
-        {PLANS.map((p) => { const I = PLAN_ICON[p.id]; return (
-          <button key={p.id} role="tab" className={plan === p.id ? "on" : ""} onClick={() => setPlan(p.id)}><I /><span>{p.label}</span></button>
+        {VIEWS.map((p) => { const I = PLAN_ICON[p.id]; return (
+          <button key={p.id} role="tab" className={view === p.id ? "on" : ""} onClick={() => setPlan(p.id)}><I /><span>{p.label}</span></button>
         ); })}
-        <i className="itin-thumb" style={{ transform: `translateX(${PLANS.findIndex((p) => p.id === plan) * 100}%)` }} />
+        <i className="itin-thumb" style={{ transform: `translateX(${VIEWS.findIndex((p) => p.id === view) * 100}%)` }} />
       </div>
 
       <div className="itin-days">
-        {Array.from({ length: nDays }, (_, i) => i + 1).map((n) => { const l = dayLabel(d, n); const c = count(plan, n); return (
+        {Array.from({ length: nDays }, (_, i) => i + 1).map((n) => { const l = dayLabel(d, n); const c = count(view, n); return (
           <button key={n} data-drop={`day:${n}`} className={`${day === n ? "on" : ""} ${drag?.over === `day:${n}` ? "over" : ""}`} onClick={() => setDay(n)}>
             <small>{d.start_date ? l.sub : "Jour"}</small><b>{d.start_date ? l.top.split(" ")[1] : n}</b><small>{d.start_date ? l.top.split(" ")[0] : ""}</small>
             {c > 0 && <i />}
@@ -242,16 +280,17 @@ export function Itinerary({ d }: { d: Destination }) {
         <DayMap stops={list} active={active} onPick={(id) => { setActive(id); document.getElementById(`stop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
 
         {list.length === 0 ? (
-          <p className="itin-empty">{plan === "reel" ? "Sur place, touchez « Fait » sur une étape de l'itinéraire possible : elle arrive ici. Ou ajoutez ce que vous découvrez." : plan === "pluie" ? "Le plan B si le temps se gâte : musées, cafés, passages couverts…" : "Ce que vous voulez voir ce jour-là, dans l'ordre."}</p>
+          <p className="itin-empty">{view === "tout" ? "Ajoutez vos activités de beau temps et leurs alternatives en cas de pluie : elles apparaissent ici ensemble, dans l'ordre des horaires." : plan === "reel" ? "Sur place, touchez « Fait » sur une étape de l'itinéraire possible : elle arrive ici. Ou ajoutez ce que vous découvrez." : plan === "pluie" ? "Le plan B si le temps se gâte : musées, cafés, passages couverts…" : "Ce que vous voulez voir ce jour-là, dans l'ordre."}</p>
         ) : (
           <ol className="itin-list">
             {list.map((s, i) => (
               <li key={s.id} id={`stop-${s.id}`} data-drop={`stop:${s.id}`} className={`${s.done ? "done" : ""} ${active === s.id ? "active" : ""} ${drag?.id === s.id ? "lifted" : ""} ${drag && drag.over === `stop:${s.id}` && drag.id !== s.id ? "over" : ""}`}>
-                <span className="itin-num">{i + 1}</span>
-                <div className="itin-body" {...handlers(s.id)} onClick={() => { if (!wasDrag()) setViewing(s); }}>
+                {view === "tout" ? (() => { const sc = SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"]; return <span className={`itin-num itin-scen sc-${scen.get(s.id)}`} title={sc.label} aria-label={sc.label}><sc.I /></span>; })() : <span className="itin-num">{i + 1}</span>}
+                <div className="itin-body" {...(view === "tout" ? {} : handlers(s.id))} onClick={() => { if (!wasDrag()) setViewing(s); }}>
                   <div className="itin-text">
                     {(s.time || s.duration) && <span className="itin-time">{[s.time, s.duration && `${s.duration}`].filter(Boolean).join(" · ")}</span>}
                     <b>{s.title}</b>
+                    {view === "tout" && <span className={`itin-scen-l sc-${scen.get(s.id)}`}>{SCEN[(scen.get(s.id) as "beau" | "pluie" | "tous") ?? "beau"].label}</span>}
                     {(s.category || s.price != null || (s.booking_status && s.booking_status !== "inutile")) && (
                       <span className="itin-meta">
                         {s.category && <i>{s.category}</i>}
@@ -284,7 +323,7 @@ export function Itinerary({ d }: { d: Destination }) {
           <div className="itin-undo"><span>« {undoMove.s.title} » reporté à {d.start_date ? undoMove.label : `jour ${day + 1}`}</span><button onClick={cancelPostpone}>Annuler</button></div>
         )}
         <button className="itin-add" onClick={() => setEditing({ plan, day })}><Icon name="plus" size={16} /> Ajouter une étape</button>
-        {list.length > 1 && <p className="itin-tip">Appui long sur une étape pour la glisser à une autre place ou sur un autre jour.</p>}
+        {list.length > 1 && view !== "tout" && <p className="itin-tip">Appui long sur une étape pour la glisser à une autre place ou sur un autre jour.</p>}
       </div>
 
       {dragged && drag && <div className="itin-ghost" style={{ left: drag.x, top: drag.y }}>{dragged.title}</div>}
