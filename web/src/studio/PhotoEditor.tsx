@@ -19,7 +19,7 @@ export type Crop = { x: number; y: number; w: number; h: number };
 export type Adjust = {
   exposure: number; brightness: number; contrast: number; highlights: number; shadows: number; whites: number; blacks: number;
   saturation: number; vibrance: number; temperature: number; tint: number; sharpness: number;
-  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "3:4" | "1:1" | "16:9" | "9:16"; crop: Crop;
+  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "3:4" | "1:1" | "16:9" | "9:16"; orient?: "portrait" | "paysage"; crop: Crop;
   curve?: Curves; hsl?: Hsl; grade?: Grade; calib?: Calib;
   erase?: Erase; // gomme : propre à chaque photo, jamais copiée par un preset
 };
@@ -127,6 +127,14 @@ void main(){
 }`;
 
 const RATIOS: Record<Exclude<Adjust["ratio"], "free" | "orig">, number> = { "4:5": 0.8, "3:4": 3 / 4, "1:1": 1, "16:9": 16 / 9, "9:16": 9 / 16 };
+/** Format choisi (largeur / hauteur), orienté en paysage ou en portrait si le réglage est fait ; null = libre ou original */
+const ratioOf = (a: Adjust): number | null => {
+  if (a.ratio === "free" || a.ratio === "orig") return null;
+  const r = RATIOS[a.ratio];
+  if (a.orient === "paysage" && r < 1) return 1 / r;
+  if (a.orient === "portrait" && r > 1) return 1 / r;
+  return r;
+};
 const srcAspectOf = (bmp: { width: number; height: number }, a: Adjust) => { const sa = bmp.width / bmp.height; return a.rot90 % 2 ? 1 / sa : sa; };
 export function outAspect(bmp: { width: number; height: number }, a: Adjust) { return srcAspectOf(bmp, a) * a.crop.w / a.crop.h; }
 
@@ -280,7 +288,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const zoomCrop = (f: number) => {
     if (!bmp) return;
     const va = srcAspectOf(bmp, a), c = a.crop;
-    const ratio = a.ratio === "free" || a.ratio === "orig" ? null : RATIOS[a.ratio];
+    const ratio = ratioOf(a);
     const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
     let w = Math.min(1, Math.max(0.1, c.w * f)), h = Math.min(1, Math.max(0.1, c.h * f));
     if (ratio) { h = (w * va) / ratio; if (h > 1) { h = 1; w = (h * ratio) / va; } }
@@ -364,12 +372,23 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     await supabase.from("photo_presets").insert({ name: name.trim(), settings: lookOf(a), position: presets.length + 1 });
     setPresets(await listPresets()); setNote(`Preset « ${name.trim()} » enregistré.`);
   }
+  // Portrait / paysage : recentre le plus grand cadre dans le bon sens pour le format en cours
+  function setOrient(o: "portrait" | "paysage") {
+    if (!bmp) return;
+    const na = { ...a, orient: o };
+    const r = ratioOf(na);
+    if (!r) return setA(na);
+    const va = srcAspectOf(bmp, na);
+    let w = 1, h = va / r;
+    if (h > 1) { h = 1; w = r / va; }
+    setA({ ...na, crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h } });
+  }
   function setRatio(ratio: Adjust["ratio"]) {
     if (!bmp) return;
     const va = srcAspectOf(bmp, a);
     if (ratio === "orig") return setA({ ...a, ratio, crop: { x: 0, y: 0, w: 1, h: 1 } });
     if (ratio === "free") return setA({ ...a, ratio });
-    const r = RATIOS[ratio];
+    const r = ratioOf({ ...a, ratio }) ?? 1;
     // Plus grand cadre centré au bon format
     let w = 1, h = va / r;
     if (h > 1) { h = 1; w = r / va; }
@@ -457,6 +476,12 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 3) % 4, crop: ZERO.crop, ratio: "orig" })}>⟲ 90°</button>
               <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 1) % 4, crop: ZERO.crop, ratio: "orig" })}>⟳ 90°</button>
             </div>
+            {a.ratio !== "free" && a.ratio !== "orig" && (
+              <div className="pe-row">
+                <button className={`btn ghost small ${(a.orient ?? "") !== "paysage" && (ratioOf({ ...a, orient: "portrait" }) ?? 0) <= 1 ? "on" : ""}`} onClick={() => setOrient("portrait")}>▯ Portrait</button>
+                <button className={`btn ghost small ${ratioOf({ ...a, orient: "paysage" }) !== null && (ratioOf({ ...a, orient: "paysage" }) as number) >= 1 ? "on" : ""}`} onClick={() => setOrient("paysage")}>▭ Paysage</button>
+              </div>
+            )}
             <div className="pe-row">
               <button className="btn ghost small" onClick={() => zoomCrop(0.8)}>Zoom +</button>
               <button className="btn ghost small" onClick={() => zoomCrop(1.25)}>Zoom −</button>
@@ -526,7 +551,7 @@ function EraseBox({ brush, onStroke }: { brush: number; onStroke: (e: { s: { x: 
 function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange: (c: Crop) => void; onStart: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ mode: string; x: number; y: number; c: Crop } | null>(null);
-  const ratio = a.ratio === "free" || a.ratio === "orig" ? null : RATIOS[a.ratio];
+  const ratio = ratioOf(a);
   const c = a.crop;
   const down = (mode: string) => (e: React.PointerEvent) => {
     e.stopPropagation(); onStart();
