@@ -37,7 +37,7 @@ export function mapsUrl(s: Pick<Stop, "lat" | "lng" | "title" | "address">, d: D
 }
 
 /** Position d'un lieu (OpenStreetMap, gratuit). */
-async function geocode(q: string): Promise<{ lat: number; lng: number } | null> {
+export async function geocode(q: string): Promise<{ lat: number; lng: number } | null> {
   const u = new URL("https://nominatim.openstreetmap.org/search");
   u.searchParams.set("q", q); u.searchParams.set("format", "jsonv2"); u.searchParams.set("limit", "1"); u.searchParams.set("accept-language", "fr");
   const hit = (await fetch(u).then((x) => (x.ok ? x.json() : [])).catch(() => []))[0];

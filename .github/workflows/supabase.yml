@@ -88,7 +88,7 @@ jobs:
           echo "$D" | jq -e '.result.isError == false' >/dev/null || { echo "::error::decouvrir a échoué : $D"; exit 1; }
           echo "Rubriques découvertes :"; echo "$D" | jq -r '.result.structuredContent.rubriques[].rubrique' | sed 's/^/  - /'
           # Chaque table de l'appli doit être découverte
-          for r in destinations posts blocs itineraire a_trier mood_board idees collaborations lieux; do
+          for r in destinations posts blocs itineraire a_trier mood_board categories_mood_board reservations budget categories_budget idees collaborations lieux; do
             echo "$D" | jq -e --arg r "$r" '.result.structuredContent.rubriques | map(.rubrique) | index($r)' >/dev/null || { echo "::error::Rubrique « $r » invisible pour ChatGPT."; exit 1; }
           done
           L=$(call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lister","arguments":{"rubrique":"itineraire","limite":1}}}')

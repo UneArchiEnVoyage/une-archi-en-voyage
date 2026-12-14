@@ -570,6 +570,8 @@ const INSTRUCTIONS =
   "toujours à jour. Les commandes génériques (lister, lire, creer, modifier, supprimer, reordonner, exporter, importer, " +
   "corbeille, restaurer) fonctionnent sur toutes les rubriques. Pour un itinéraire, créer des étapes dans la rubrique " +
   "« itineraire » (une étape par lieu, avec jour, heure, plan beau/pluie, note et idée de prise de vue) plutôt que du texte dans les notes. " +
+  "Mood board : chaque inspiration (rubrique mood_board) a une catégorie (categories_mood_board), un lieu, une idée de prise de vue, un angle, un moment et une météo idéals, et peut être reliée à une étape (stop_id). " +
+  "Réservations (rubrique reservations) et budget (rubrique budget, lignes prevu ou reel, taux de conversion vers l'euro) sont reliables aux étapes ; une réservation ne compte dans le budget que via une ligne liée (reservation_id). " +
   "Ne jamais supprimer sans l'accord explicite de Maëlig.";
 
 // ───────────── Protocole ─────────────

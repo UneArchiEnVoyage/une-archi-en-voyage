@@ -30,9 +30,10 @@ const NOMS: Record<string, string> = {
   destinations: "destinations", posts: "posts", blocs: "blocs", ideas: "idees", collabs: "collaborations",
   places: "lieux", mood_photos: "mood_board", vrac_photos: "a_trier", itinerary_stops: "itineraire",
   departements: "departements", shares: "partages", suggestions: "suggestions",
+  mood_categories: "categories_mood_board", reservations: "reservations", budget_lines: "budget", budget_categories: "categories_budget",
 };
 /** Champ servant de nom lisible, pour retrouver un élément par son nom. */
-const LABEL_COLS = ["name", "title", "partner", "text", "caption", "ref"];
+const LABEL_COLS = ["name", "title", "label", "partner", "text", "place_name", "caption", "ref"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -116,7 +117,10 @@ export function makeGeneric(db: SupabaseClient) {
     for (const c of cols(t)) {
       if (c.name === "user_id") continue;
       let v = r[c.name];
-      if (PHOTO_COL.test(c.name)) {
+      if (c.name === "documents" && Array.isArray(v)) {
+        // Documents privés (billets, PDF) : seuls leurs noms sont transmis
+        v = v.map((d) => (d && typeof d === "object" ? { nom: (d as Row).name ?? null, type: (d as Row).type ?? null, lien: /^https:\/\//.test(String((d as Row).ref ?? "")) ? (d as Row).ref : undefined } : d));
+      } else if (PHOTO_COL.test(c.name)) {
         const hide = (x: unknown) => (typeof x === "string" && x && !/^https?:\/\//.test(x) ? "(photo privée de l'appli)" : x);
         v = Array.isArray(v) ? v.map(hide) : hide(v);
       }
@@ -160,6 +164,12 @@ export function makeGeneric(db: SupabaseClient) {
         const bad = (x: unknown) => typeof x !== "string" || !/^https:\/\//.test(x);
         const ok = (x: unknown) => typeof x === "string" && (!bad(x) || x === "(photo privée de l'appli)");
         if (Array.isArray(v) ? v.some((x) => !ok(x)) : bad(v)) throw new Error(`${k} : seules des adresses d'image en https:// sont acceptées.`);
+      }
+      if (k === "documents" && v !== null) {
+        if (!Array.isArray(v) || v.some((d) => !d || typeof d !== "object" || !/^https:\/\//.test(String((d as Row).ref ?? (d as Row).lien ?? ""))))
+          throw new Error("documents : seuls des liens https sont acceptés, sous la forme [{ \"name\": \"Billet\", \"ref\": \"https://…\" }]. Les fichiers privés s'ajoutent depuis l'appli.");
+        out[k] = (v as Row[]).map((d) => ({ name: d.name ?? d.nom ?? "Document", ref: d.ref ?? d.lien, type: d.type ?? "lien" }));
+        continue;
       }
       const fk = fkOf(t, k);
       out[k] = fk ? await resolveRef(uid, fk.table, v) : v;
@@ -288,10 +298,16 @@ export function makeGeneric(db: SupabaseClient) {
         const out = [];
         for (const id of list) {
           let patch = v;
+          if (Array.isArray(v.documents)) {
+            // Les documents privés déjà présents (billets, PDF ajoutés dans l'appli) sont toujours conservés
+            const { data: cur } = await byKey(t, db.from(t.table).select("documents"), uid, id).maybeSingle();
+            const keep = ((cur?.documents as Row[]) ?? []).filter((d) => !/^https:\/\//.test(String(d.ref ?? "")));
+            patch = { ...v, documents: [...keep, ...(v.documents as Row[])] };
+          }
           if (a.fusionner) {
             const { data: cur } = await byKey(t, db.from(t.table).select("*"), uid, id).maybeSingle();
             if (!cur) throw new Error(`Élément ${JSON.stringify(id)} introuvable.`);
-            patch = { ...v };
+            patch = { ...patch };
             for (const [k, nv] of Object.entries(v)) if (nv && typeof nv === "object" && !Array.isArray(nv) && cur[k] && typeof cur[k] === "object") patch[k] = { ...(cur[k] as Row), ...(nv as Row) };
           }
           const { data, error } = await byKey(t, db.from(t.table).update(patch), uid, id).select("*");
