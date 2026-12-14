@@ -4,6 +4,7 @@ import { supabase } from "../supabase";
 import { deletePhoto, photoFile, savePhoto } from "./localPhotos";
 import { editOf, replaceRefEverywhere, type EditRow } from "./photoRefs";
 import { autoLook, parseLightroom } from "./autoRetouche";
+import { calibMatrix, curveLut, emptyHsl, gradeVec, hasCurves, HSL_CENTERS, HSL_COLORS, type Calib, type Curves, type Grade, type Hsl } from "./colorTools";
 
 /*
  * Atelier de retouche intégré, NON DESTRUCTIF.
@@ -18,13 +19,19 @@ export type Adjust = {
   exposure: number; brightness: number; contrast: number; highlights: number; shadows: number; whites: number; blacks: number;
   saturation: number; vibrance: number; temperature: number; tint: number; sharpness: number;
   vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "1:1" | "16:9" | "9:16"; crop: Crop;
+  curve?: Curves; hsl?: Hsl; grade?: Grade; calib?: Calib;
 };
 export const ZERO: Adjust = {
   exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 0, vibrance: 0, temperature: 0, tint: 0, sharpness: 0,
   vertical: 0, horizontal: 0, rotate: 0, rot90: 0, ratio: "orig", crop: { x: 0, y: 0, w: 1, h: 1 },
 };
 const LOOK_KEYS = ["exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks", "saturation", "vibrance", "temperature", "tint", "sharpness"] as const;
-export const lookOf = (a: Partial<Adjust>) => Object.fromEntries(LOOK_KEYS.map((k) => [k, Number(a[k] ?? 0)])) as Partial<Adjust>;
+const ADV_KEYS = ["curve", "hsl", "grade", "calib"] as const;
+/** Le « rendu » d'une photo (lumière, couleur, courbes, TSL…), sans le cadrage : ce que copient les presets. */
+export const lookOf = (a: Partial<Adjust>) => ({
+  ...Object.fromEntries(LOOK_KEYS.map((k) => [k, Number(a[k] ?? 0)])),
+  ...Object.fromEntries(ADV_KEYS.map((k) => [k, a[k] ?? undefined])),
+}) as Partial<Adjust>;
 export const withDefaults = (a: Partial<Adjust> | null | undefined): Adjust => ({ ...ZERO, ...(a ?? {}), crop: { ...ZERO.crop, ...((a?.crop as Crop) ?? {}) } });
 
 type S = { k: keyof Adjust; label: string; min?: number; max?: number };
@@ -47,7 +54,14 @@ const FS = `precision highp float;
 varying vec2 v; uniform sampler2D img; uniform vec2 texel;
 uniform float va, kx, ky, rot, zoom, rot90; uniform vec4 crop;
 uniform float exposure, brightness, contrast, highlights, shadows, whites, blacks, saturation, vibrance, temperature, tint, sharp;
+uniform sampler2D curve; uniform float useCurve, useHsl, useGrade;
+uniform mat3 calib; uniform float hc[9]; uniform float hH[9]; uniform float hS[9]; uniform float hL[9];
+uniform vec3 gSh, gMid, gHi;
 vec3 tap(vec2 u){ return texture2D(img, u).rgb; }
+vec3 rgb2hsv(vec3 c){ vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }
+vec3 hsv2rgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
 void main(){
   // Case de sortie → position dans le cadre complet (avant recadrage), y vers le bas
   vec2 f = vec2(crop.x + (v.x * 0.5 + 0.5) * crop.z, crop.y + (0.5 - v.y * 0.5) * crop.w);
@@ -68,16 +82,41 @@ void main(){
     vec3 blur = (tap(r + vec2(texel.x, 0.0)) + tap(r - vec2(texel.x, 0.0)) + tap(r + vec2(0.0, texel.y)) + tap(r - vec2(0.0, texel.y))) * 0.25;
     col += (col - blur) * sharp * 2.0;
   }
-  col *= pow(2.0, exposure);
+  col = max(calib * col, 0.0);
+  // Exposition en lumière linéaire, comme Lightroom (et non sur l'image encodée)
+  col = pow(col, vec3(2.2)) * pow(2.0, exposure);
+  col = pow(col, vec3(1.0 / 2.2));
   col = pow(max(col, 0.0), vec3(1.0 / (1.0 + brightness * 0.6)));
   float lo = -blacks * 0.12, hi = 1.0 - whites * 0.18;
   col = (col - lo) / max(hi - lo, 0.05);
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col += shadows * 0.35 * (1.0 - smoothstep(0.0, 0.5, l)) * (1.0 - l);
-  col += highlights * 0.35 * smoothstep(0.5, 1.0, l) * l;
+  // Ombres et hautes lumières : zones larges et progressives, comme Lightroom
+  float mS = 1.0 - smoothstep(0.05, 0.7, l), mH = smoothstep(0.3, 0.95, l);
+  col += shadows * 0.32 * mS * (shadows > 0.0 ? (1.0 - l) : l);
+  col += highlights * 0.32 * mH * (highlights < 0.0 ? l : (1.0 - l));
   col = (col - 0.5) * (1.0 + contrast) + 0.5;
   col += vec3(temperature * 0.08, temperature * 0.01, -temperature * 0.08);
   col += vec3(tint * 0.04, -tint * 0.06, tint * 0.04);
+  col = clamp(col, 0.0, 1.0);
+  // Courbes de tonalité (générale puis rouge / vert / bleu)
+  if (useCurve > 0.5) col = vec3(texture2D(curve, vec2(col.r * 0.99609 + 0.00195, 0.5)).r, texture2D(curve, vec2(col.g * 0.99609 + 0.00195, 0.5)).g, texture2D(curve, vec2(col.b * 0.99609 + 0.00195, 0.5)).b);
+  // TSL : teinte, saturation et luminance de chaque couleur
+  if (useHsl > 0.5) {
+    vec3 hv = rgb2hsv(col); float hd = hv.x * 360.0; float dh = 0.0, ds = 0.0, dl = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if (hd >= hc[i] && hd < hc[i + 1]) { float t = (hd - hc[i]) / (hc[i + 1] - hc[i]); dh = mix(hH[i], hH[i + 1], t); ds = mix(hS[i], hS[i + 1], t); dl = mix(hL[i], hL[i + 1], t); }
+    }
+    hv.x = fract(hv.x + dh * 30.0 / 36000.0);
+    float w = smoothstep(0.0, 0.25, hv.y);
+    hv.z *= 1.0 + dl * 0.006 * w;
+    hv.y = clamp(hv.y * (1.0 + ds * 0.01), 0.0, 1.0);
+    col = hsv2rgb(hv);
+  }
+  // Étalonnage : une couleur dans les ombres, les tons moyens, les hautes lumières
+  if (useGrade > 0.5) {
+    float lg = clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    col += gSh * (1.0 - lg) * (1.0 - lg) + gMid * 4.0 * lg * (1.0 - lg) + gHi * lg * lg;
+  }
   l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));
   float sat = mx - mn;
@@ -89,7 +128,7 @@ const RATIOS: Record<Exclude<Adjust["ratio"], "free" | "orig">, number> = { "4:5
 const srcAspectOf = (bmp: { width: number; height: number }, a: Adjust) => { const sa = bmp.width / bmp.height; return a.rot90 % 2 ? 1 / sa : sa; };
 export function outAspect(bmp: { width: number; height: number }, a: Adjust) { return srcAspectOf(bmp, a) * a.crop.w / a.crop.h; }
 
-type GlState = { prog: WebGLProgram; tex: WebGLTexture; src: unknown };
+type GlState = { prog: WebGLProgram; tex: WebGLTexture; src: unknown; lut: WebGLTexture; lutKey: string };
 /** Dessine l'image retouchée dans `canvas` (taille déjà fixée). `full` : ignore le recadrage (mode recadrage). */
 export function render(canvas: HTMLCanvasElement, bmp: ImageBitmap, a: Adjust, full = false) {
   const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false }) as (WebGLRenderingContext & { _s?: GlState }) | null;
@@ -100,11 +139,23 @@ export function render(canvas: HTMLCanvasElement, bmp: ImageBitmap, a: Adjust, f
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    gl._s = { prog, tex: gl.createTexture()!, src: null };
+    gl._s = { prog, tex: gl.createTexture()!, src: null, lut: gl.createTexture()!, lutKey: "" };
   }
   const st = gl._s;
   gl.useProgram(st.prog);
   const loc = gl.getAttribLocation(st.prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  // Courbes : table de correspondance sur la 2e unité de texture
+  const useCurve = hasCurves(a.curve);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, st.lut);
+  const key = useCurve ? JSON.stringify(a.curve) : "none";
+  if (st.lutKey !== key) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, curveLut(useCurve ? a.curve : undefined));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    st.lutKey = key;
+  }
+  gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, st.tex);
   if (st.src !== bmp) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, bmp);
@@ -125,6 +176,20 @@ export function render(canvas: HTMLCanvasElement, bmp: ImageBitmap, a: Adjust, f
   const n = (k: keyof Adjust, f = 1) => gl.uniform1f(u(k === "sharpness" ? "sharp" : k), (Number(a[k]) / 100) * f);
   n("exposure"); n("brightness"); n("contrast", 0.6); n("highlights"); n("shadows"); n("whites"); n("blacks");
   n("saturation"); n("vibrance"); n("temperature"); n("tint"); n("sharpness");
+  // Dosages calés sur les rendus de Lightroom (presets de Maëlig) : TSL, calibration et étalonnage gardent les valeurs Lightroom
+  const K = { hh: 0.9, hs: 0.5, hl: 0.1, ch: 1.1, cs: 0.8, g: 0.5 };
+  gl.uniform1i(u("img"), 0); gl.uniform1i(u("curve"), 1);
+  gl.uniform1f(u("useCurve"), useCurve ? 1 : 0);
+  gl.uniformMatrix3fv(u("calib"), false, calibMatrix(a.calib && Object.fromEntries(Object.entries(a.calib).map(([k, v]) => [k, (v ?? 0) * (k.endsWith("h") ? K.ch ?? 1 : K.cs ?? 1)]))));
+  const h = a.hsl, useHsl = !!h && [...h.h, ...h.s, ...h.l].some((x) => x);
+  gl.uniform1f(u("useHsl"), useHsl ? 1 : 0);
+  const wrap = (arr?: number[], f = 1) => { const x = (arr ?? Array(8).fill(0)).slice(0, 8).map((v) => v * f); return new Float32Array([...x, x[0]]); };
+  gl.uniform1fv(u("hc"), new Float32Array(HSL_CENTERS));
+  gl.uniform1fv(u("hH"), wrap(h?.h, K.hh ?? 1)); gl.uniform1fv(u("hS"), wrap(h?.s, K.hs ?? 1)); gl.uniform1fv(u("hL"), wrap(h?.l, K.hl ?? 1));
+  const g = a.grade, useGrade = !!g && [g.sh, g.mid, g.hi].some((x) => x && x[1]);
+  gl.uniform1f(u("useGrade"), useGrade ? 1 : 0);
+  const gk = (v: [number, number, number]) => v.map((x) => x * (K.g ?? 1)) as [number, number, number];
+  gl.uniform3fv(u("gSh"), gk(gradeVec(g?.sh))); gl.uniform3fv(u("gMid"), gk(gradeVec(g?.mid))); gl.uniform3fv(u("gHi"), gk(gradeVec(g?.hi)));
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
@@ -205,6 +270,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [compare, setCompare] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [hslSel, setHslSel] = useState(0);
 
   const setA = (n: Adjust) => { setHistory((h) => [...h.slice(-40), a]); setA0(n); };
   const undo = () => { const p = history.at(-1); if (p) { setA0(p); setHistory((h) => h.slice(0, -1)); } };
@@ -310,6 +376,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         <div className="pe-tabs">
           <button className="pe-auto" onClick={auto} disabled={!bmp}>✦ Auto</button>
           {GROUPS.map((g) => <button key={g.id} className={tab === g.id ? "on" : ""} onClick={() => setTab(g.id)}>{g.label}</button>)}
+          <button className={tab === "hsl" ? "on" : ""} onClick={() => setTab("hsl")}>TSL</button>
           <button className={tab === "crop" ? "on" : ""} onClick={() => setTab("crop")}>Recadrer</button>
           <button className={tab === "presets" ? "on" : ""} onClick={() => setTab("presets")}>Presets</button>
         </div>
@@ -321,6 +388,28 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               onChange={(e) => setA0({ ...a, [s.k]: Number(e.target.value) })} onDoubleClick={() => setA({ ...a, [s.k]: 0 })} />
           </label>
         ))}
+        {tab === "hsl" && (() => {
+          const h = a.hsl ?? emptyHsl();
+          const setH = (k: "h" | "s" | "l", v: number) => setA0({ ...a, hsl: { ...h, [k]: h[k].map((x, j) => (j === hslSel ? v : x)) } });
+          return (
+            <>
+              <div className="pe-hsl">
+                {HSL_COLORS.map((c, j) => (
+                  <button key={c.k} className={j === hslSel ? "on" : ""} style={{ background: c.c }} aria-label={c.k} onClick={() => setHslSel(j)} />
+                ))}
+              </div>
+              {([["h", "Teinte"], ["s", "Saturation"], ["l", "Luminance"]] as const).map(([k, label]) => (
+                <label key={k} className="pe-slider">
+                  <span>{label} · {HSL_COLORS[hslSel].k}<i>{h[k][hslSel] > 0 ? "+" : ""}{h[k][hslSel]}</i></span>
+                  <input type="range" min={-100} max={100} value={h[k][hslSel]}
+                    onPointerDown={() => setHistory((x) => [...x.slice(-40), a])}
+                    onChange={(e) => setH(k, Number(e.target.value))} onDoubleClick={() => setH(k, 0)} />
+                </label>
+              ))}
+              {(hasCurves(a.curve) || a.grade || a.calib) && <p className="pe-small">Ce rendu contient aussi des courbes et un étalonnage venus de Lightroom : ils sont appliqués.</p>}
+            </>
+          );
+        })()}
         {tab === "crop" && (
           <>
             <div className="pe-formats">

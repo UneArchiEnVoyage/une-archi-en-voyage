@@ -1,4 +1,5 @@
 import type { Adjust } from "./PhotoEditor";
+import type { Curves, Pt } from "./colorTools";
 
 const clamp = (v: number, a: number, b: number) => Math.round(Math.min(b, Math.max(a, v)));
 
@@ -23,8 +24,8 @@ export function autoLook(bmp: ImageBitmap): Partial<Adjust> {
   lum.sort((x, y) => x - y);
   const pct = (p: number) => lum[Math.min(lum.length - 1, Math.floor(p * lum.length))];
   const p1 = pct(0.01), p25 = pct(0.25), p50 = pct(0.5), p99 = pct(0.99);
-  const exposure = clamp(Math.log2(0.46 / Math.max(p50, 0.02)) * 100 * 0.6, -60, 60);
-  const gain = Math.pow(2, exposure / 100);
+  const exposure = clamp(Math.log2(Math.pow(0.46 / Math.max(p50, 0.02), 2.2)) * 100 * 0.6, -120, 120);
+  const gain = Math.pow(2, exposure / 100 / 2.2);
   const hi = Math.min(1, p99 * gain), lo = p1 * gain;
   const out: Partial<Adjust> = {
     exposure,
@@ -47,11 +48,10 @@ export function autoLook(bmp: ImageBitmap): Partial<Adjust> {
 /* ───── Presets Lightroom (.xmp, .dng de Lightroom mobile, .lrtemplate) ───── */
 
 const NOT_SUPPORTED: Record<string, string> = {
-  ToneCurvePV2012: "courbes", ParametricShadows: "courbes", HueAdjustmentRed: "TSL / mélangeur de couleurs",
-  SaturationAdjustmentRed: "TSL / mélangeur de couleurs", LuminanceAdjustmentRed: "TSL / mélangeur de couleurs",
-  ColorGradeMidtoneHue: "étalonnage des couleurs", SplitToningShadowHue: "virage partiel", GrainAmount: "grain",
-  PostCropVignetteAmount: "vignettage", LensProfileEnable: "corrections d'objectif",
+  ParametricShadows: "courbe paramétrique", ParametricDarks: "courbe paramétrique", ParametricLights: "courbe paramétrique", ParametricHighlights: "courbe paramétrique",
+  GrainAmount: "grain", PostCropVignetteAmount: "vignettage", LuminanceSmoothing: "réduction du bruit", ColorNoiseReduction: "réduction du bruit",
 };
+const HSL_NAMES = ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"];
 
 /** Lit un preset Lightroom et le traduit en réglages de l'appli (au plus proche). */
 export function parseLightroom(text: string, fileName: string): { name: string; settings: Partial<Adjust>; ignored: string[] } | null {
@@ -69,21 +69,46 @@ export function parseLightroom(text: string, fileName: string): { name: string; 
   let temperature = num("IncrementalTemperature") !== null ? g("IncrementalTemperature") * 0.5 : num("Temperature") !== null ? (g("Temperature") - 5500) / 35 : 0;
   temperature = clamp(temperature, -100, 100);
   const settings: Partial<Adjust> = {
-    exposure: clamp(g("Exposure2012", "Exposure") * 100, -100, 100),
-    contrast: clamp(g("Contrast2012", "Contrast") * 0.8 + clarity * 0.2 + dehaze * 0.3, -100, 100),
-    highlights: clamp(g("Highlights2012", "HighlightRecovery") * 0.7, -100, 100),
-    shadows: clamp(g("Shadows2012", "FillLight") * 0.7, -100, 100),
+    // Dosages calés en comparant l'appli aux rendus de Lightroom (presets « Preset 1 » à « Preset 7 »)
+    exposure: clamp(g("Exposure2012", "Exposure") * 30, -100, 100),
+    contrast: clamp(g("Contrast2012", "Contrast") * 0.9 + clarity * 0.2 + dehaze * 0.3, -100, 100),
+    highlights: clamp(g("Highlights2012", "HighlightRecovery") * 0.4, -100, 100),
+    shadows: clamp(g("Shadows2012", "FillLight") * 0.2, -100, 100),
     whites: clamp(g("Whites2012") * 0.7, -100, 100),
-    blacks: clamp(g("Blacks2012") * 0.7 - dehaze * 0.2, -100, 100),
-    vibrance: clamp(g("Vibrance") * 0.8, -100, 100),
-    saturation: clamp(g("Saturation") * 0.8, -100, 100),
+    blacks: clamp(g("Blacks2012") * 0.1 - dehaze * 0.2, -100, 100),
+    vibrance: clamp(g("Vibrance") * 0.5, -100, 100),
+    saturation: clamp(g("Saturation") * 0.5, -100, 100),
     temperature,
     tint: clamp(g("IncrementalTint", "Tint") * 0.5, -100, 100),
     sharpness: clamp(Math.max(0, g("Sharpness") - 25) * 0.8 + Math.max(0, texture) * 0.3, 0, 100),
     brightness: 0,
   };
-  const ignored = [...new Set(Object.keys(v).filter((k) => NOT_SUPPORTED[k] && Math.abs(num(k) ?? 0) > 0.01 || (k === "ToneCurvePV2012" && v[k])).map((k) => NOT_SUPPORTED[k]))];
-  // Courbe en éléments (<crs:ToneCurvePV2012><rdf:Seq>…) : présente si plus de 2 points
-  if (/<crs:ToneCurvePV2012>[\s\S]*?(<rdf:li>[^<]*<\/rdf:li>\s*){3,}/.test(text) && !ignored.includes("courbes")) ignored.push("courbes");
+  // Courbes de tonalité
+  const pts = (tag: string): Pt[] | undefined => {
+    const m = text.match(new RegExp(`<crs:${tag}>\\s*<rdf:Seq>([\\s\\S]*?)</rdf:Seq>`));
+    if (!m) return undefined;
+    const list = [...m[1].matchAll(/<rdf:li>\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*<\/rdf:li>/g)].map((x) => [Number(x[1]), Number(x[2])] as Pt);
+    return list.length >= 2 ? list : undefined;
+  };
+  const curve: Curves = { m: pts("ToneCurvePV2012"), r: pts("ToneCurvePV2012Red"), g: pts("ToneCurvePV2012Green"), b: pts("ToneCurvePV2012Blue") };
+  if (curve.m || curve.r || curve.g || curve.b) settings.curve = curve;
+  // TSL
+  const hsl = { h: HSL_NAMES.map((c) => g(`HueAdjustment${c}`)), s: HSL_NAMES.map((c) => g(`SaturationAdjustment${c}`)), l: HSL_NAMES.map((c) => g(`LuminanceAdjustment${c}`)) };
+  if ([...hsl.h, ...hsl.s, ...hsl.l].some((x) => x)) settings.hsl = hsl;
+  // Étalonnage des couleurs (ou ancien virage partiel)
+  const pair = (a: string, b: string, a2?: string, b2?: string): [number, number] | undefined => {
+    const hue = num(a) ?? (a2 ? num(a2) : null), sat = num(b) ?? (b2 ? num(b2) : null);
+    return sat ? [hue ?? 0, sat] : undefined;
+  };
+  const grade = {
+    sh: pair("ColorGradeShadowHue", "ColorGradeShadowSat", "SplitToningShadowHue", "SplitToningShadowSaturation"),
+    mid: pair("ColorGradeMidtoneHue", "ColorGradeMidtoneSat"),
+    hi: pair("ColorGradeHighlightHue", "ColorGradeHighlightSat", "SplitToningHighlightHue", "SplitToningHighlightSaturation"),
+  };
+  if (grade.sh || grade.mid || grade.hi) settings.grade = grade;
+  // Calibration
+  const calib = { rh: g("RedHue"), rs: g("RedSaturation"), gh: g("GreenHue"), gs: g("GreenSaturation"), bh: g("BlueHue"), bs: g("BlueSaturation") };
+  if (Object.values(calib).some((x) => x)) settings.calib = calib;
+  const ignored = [...new Set(Object.keys(v).filter((k) => NOT_SUPPORTED[k] && Math.abs(num(k) ?? 0) > 0.01).map((k) => NOT_SUPPORTED[k]))];
   return { name, settings, ignored };
 }

@@ -1172,3 +1172,6 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pv-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 10px; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(20,8,10,.55)); transition: opacity .2s; }
 .pv-bar .btn.ghost { background: rgba(255,251,248,.92); color: var(--ink); }
 .pv .hide { opacity: 0; pointer-events: none; }
+.pe-hsl { display: flex; justify-content: center; gap: 10px; padding: 4px 0; }
+.pe-hsl button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
+.pe-hsl button.on { border-color: #F7EFEA; transform: scale(1.12); }
