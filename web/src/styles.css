@@ -1064,3 +1064,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .place-sugg small { color: var(--muted); font-weight: 400; }
 .place-new { font-size: 12px; padding: 4px 0; }
 .place-uses { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; color: var(--accent); }
+.vrac-open { position: absolute; left: 5px; bottom: 5px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,251,248,.88); color: var(--ink); }
+.vrac-edit-bar { flex-wrap: wrap; padding: 0 12px; }
+.vrac-edit-bar .btn { cursor: pointer; }
+.vrac-edit-tip { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 14px; border-radius: 14px; background: rgba(255,251,248,.95); color: var(--ink); font-size: 12.5px; text-align: center; }
