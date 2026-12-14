@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
  * Glisser-déposer au doigt (iPhone, iPad) comme à la souris : appui long (~0,4 s) sur un élément,
  * puis glisser jusqu'à une cible portant l'attribut data-drop="…", et relâcher.
  */
-export function useLongPressDrag(onDrop: (id: string, target: string) => void, enabled = true) {
+export function useLongPressDrag(onDrop: (id: string, target: string) => void, enabled = true, onHold?: (id: string) => void) {
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; over: string | null } | null>(null);
   const press = useRef<{ x: number; y: number; timer: number } | null>(null);
   const dropped = useRef(false);
@@ -12,6 +12,8 @@ export function useLongPressDrag(onDrop: (id: string, target: string) => void, e
   dragRef.current = drag;
   const dropRef = useRef(onDrop);
   dropRef.current = onDrop;
+  const holdRef = useRef(onHold);
+  holdRef.current = onHold;
 
   const targetAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? null;
 
@@ -51,6 +53,9 @@ export function useLongPressDrag(onDrop: (id: string, target: string) => void, e
       setDrag(null);
       dropped.current = true;
       setTimeout(() => { dropped.current = false; }, 400);
+      // Appui long sans déplacement du doigt : c'est une « sélection au doigt », pas un glisser
+      const bouge = d ? Math.hypot(px - d.x, py - d.y) > 8 : true;
+      if (d && !d.over && !bouge) { holdRef.current?.(d.id); return; }
       if (d?.over) dropRef.current(d.id, d.over);
     };
     const block = (e: TouchEvent) => e.preventDefault();

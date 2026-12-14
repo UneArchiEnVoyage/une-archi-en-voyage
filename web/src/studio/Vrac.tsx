@@ -412,6 +412,11 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     }
     if (target.startsWith("cell:")) { const [, bloc, pos] = target.split(":"); createAt(ids, bloc, Number(pos)); return; }
     if (target.startsWith("post:")) { const post = findPost(target.slice(5)); if (post) send(ids, { p: post, label: nameOf(post) }); }
+  }, true, (id) => {
+    // Appui long sans glisser : ouvre la sélection avec cette photo (la barre d'actions apparaît en haut)
+    if (id.startsWith("P:")) return;
+    setSelMode(true);
+    setSel([id]);
   });
   // Section repliée survolée pendant un glisser : elle s'ouvre après un court instant
   useEffect(() => {
@@ -544,7 +549,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             )}
           </div>
 
-          {selMode && (
+          {selMode && sel.length > 0 && (
             <div className="vrac-bar vrac-bar-top">
               <button className="link-btn" onClick={() => setSel(sel.length >= allIds.length ? [] : allIds)}>{sel.length >= allIds.length && allIds.length ? "Aucune" : "Toutes"}</button>
               {sel.length > 0 && <>
