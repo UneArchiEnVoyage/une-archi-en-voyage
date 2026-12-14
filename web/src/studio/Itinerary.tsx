@@ -65,6 +65,7 @@ export function Itinerary({ d }: { d: Destination }) {
     setStops((data as Stop[]) ?? []);
   }, [d.id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setUndoMove(null); }, [day, plan]);
   useEffect(() => { setTitles(d.day_titles ?? {}); }, [d.day_titles]);
 
   // Nombre de jours : la durée du voyage, ou le plus grand jour utilisé
@@ -135,6 +136,21 @@ export function Itinerary({ d }: { d: Destination }) {
       setStops((x) => (x ?? []).map((y) => (y.id === s.id ? { ...y, photo: ref } : y)));
     } catch { alert("La photo n'a pas pu être ajoutée."); }
     setUploading(null);
+  }
+
+  // Pas eu le temps : l'étape passe à la fin du jour suivant
+  async function postpone(s: Stop) {
+    const last = (stops ?? []).filter((x) => x.plan === s.plan && x.day === s.day + 1).reduce((m, x) => Math.max(m, x.position), 0);
+    setStops((x) => (x ?? []).map((y) => (y.id === s.id ? { ...y, day: s.day + 1, position: last + 1 } : y)));
+    await supabase.from("itinerary_stops").update({ day: s.day + 1, position: last + 1 }).eq("id", s.id);
+    setUndoMove({ s, label: dayLabel(d, s.day + 1).top });
+  }
+  const [undoMove, setUndoMove] = useState<{ s: Stop; label: string } | null>(null);
+  async function cancelPostpone() {
+    if (!undoMove) return;
+    const { s } = undoMove; setUndoMove(null);
+    await supabase.from("itinerary_stops").update({ day: s.day, position: s.position }).eq("id", s.id);
+    load();
   }
 
   async function move(s: Stop, dir: -1 | 1) {
@@ -214,10 +230,14 @@ export function Itinerary({ d }: { d: Destination }) {
                 <div className="itin-actions">
                   <a href={mapsUrl(s, d)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="pin" size={14} /> Maps</a>
                   {plan !== "reel" && <button className={s.done ? "on" : ""} onClick={() => markDone(s)}><Icon name="check" size={14} /> {s.done ? "Fait" : "J'y suis allée"}</button>}
+                  {plan !== "reel" && !s.done && day < nDays && <button className="itin-later" onClick={() => postpone(s)}>Demain →</button>}
                 </div>
               </li>
             ))}
           </ol>
+        )}
+        {undoMove && undoMove.s.day === day && (
+          <div className="itin-undo"><span>« {undoMove.s.title} » reporté à {d.start_date ? undoMove.label : `jour ${day + 1}`}</span><button onClick={cancelPostpone}>Annuler</button></div>
         )}
         <button className="itin-add" onClick={() => setEditing({ plan, day })}><Icon name="plus" size={16} /> Ajouter une étape</button>
       </div>
