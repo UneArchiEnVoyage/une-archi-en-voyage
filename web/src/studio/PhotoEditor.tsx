@@ -461,7 +461,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               <button className="btn ghost small" onClick={() => zoomCrop(0.8)}>Zoom +</button>
               <button className="btn ghost small" onClick={() => zoomCrop(1.25)}>Zoom −</button>
             </div>
-            <p className="pe-small">Faites glisser les coins pour recadrer, ou le cadre pour le déplacer sur la photo. Zoom + rapproche le cadre.</p>
+            <p className="pe-small">Glissez la photo pour la placer dans le cadre, pincez avec deux doigts pour zoomer. Tirez les coins pour changer la taille du cadre.</p>
           </>
         )}
         {tab === "presets" && (
@@ -540,7 +540,8 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
     const dx = (e.clientX - d.x) / r.width, dy = (e.clientY - d.y) / r.height;
     let { x, y, w, h } = d.c;
     const min = 0.08;
-    if (d.mode === "move") { x = Math.min(Math.max(0, x + dx), 1 - w); y = Math.min(Math.max(0, y + dy), 1 - h); }
+    // La photo suit le doigt : le cadre (la fenêtre sur la photo) va dans le sens inverse
+    if (d.mode === "move") { x = Math.min(Math.max(0, x - dx * w), 1 - w); y = Math.min(Math.max(0, y - dy * h), 1 - h); }
     else {
       if (d.mode.includes("l")) { const nx = Math.min(Math.max(0, x + dx), x + w - min); w += x - nx; x = nx; }
       if (d.mode.includes("r")) w = Math.min(Math.max(min, w + dx), 1 - x);
@@ -556,7 +557,7 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
   };
   // Deux doigts : pincer pour zoomer, écarter ou rapprocher pour agrandir/réduire, glisser pour placer la photo
   const pts = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ d: number; mx: number; my: number; c: Crop } | null>(null);
+  const pinch = useRef<{ d: number; m0x: number; m0y: number; c: Crop } | null>(null);
   const span = () => {
     const [p, q] = [...pts.current.values()];
     return { d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 };
@@ -568,8 +569,10 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
     const f = p.d / Math.max(s.d, 1);
     let w = Math.min(1, Math.max(0.08, p.c.w * f)), h = Math.min(1, Math.max(0.08, p.c.h * f));
     if (ratio) { h = (w * va) / ratio; if (h > 1) { h = 1; w = (h * ratio) / va; } }
-    const cx = p.c.x + p.c.w / 2 + (s.mx - p.mx) / r.width, cy = p.c.y + p.c.h / 2 + (s.my - p.my) / r.height;
-    const x = Math.min(Math.max(0, cx - w / 2), 1 - w), y = Math.min(Math.max(0, cy - h / 2), 1 - h);
+    // Le point de la photo sous les doigts reste sous les doigts : zoom centré sur les doigts, et glisser déplace la photo
+    const m1x = (s.mx - r.left) / r.width, m1y = (s.my - r.top) / r.height;
+    const ax = p.c.x + p.m0x * p.c.w, ay = p.c.y + p.m0y * p.c.h;
+    const x = Math.min(Math.max(0, ax - m1x * w), 1 - w), y = Math.min(Math.max(0, ay - m1y * h), 1 - h);
     onChange({ x, y, w, h });
   };
   const end = (e: React.PointerEvent) => {
@@ -581,7 +584,11 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
     <div ref={box} className="pe-crop"
       onPointerDownCapture={(e) => {
         pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (pts.current.size === 2) { onStart(); drag.current = null; pinch.current = { ...span(), c: { ...c } }; }
+        if (pts.current.size === 2 && box.current) {
+          onStart(); drag.current = null;
+          const r = box.current.getBoundingClientRect(), s = span();
+          pinch.current = { d: s.d, m0x: (s.mx - r.left) / r.width, m0y: (s.my - r.top) / r.height, c: { ...c } };
+        }
       }}
       onPointerMove={(e) => {
         if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
