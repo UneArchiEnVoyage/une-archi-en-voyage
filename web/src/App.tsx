@@ -1,3 +1,4 @@
+import { OfflineBanner } from "./components/OfflineBanner";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { configured, supabase } from "./supabase";
@@ -94,6 +95,7 @@ export default function App() {
         </header>
       )}
 
+      <OfflineBanner />
       <main className="content">
         {studio.missingTables && !PLACE_TABS.includes(tab) && tab !== "reglages" && (
           <p className="notice error setup-note">Le studio n'est pas encore activé : lancez le fichier « studio » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>

@@ -982,3 +982,20 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vrac-dest .btn { display: grid; justify-items: start; height: auto; padding: 10px 14px; text-align: left; }
 .vrac-dest .btn small { font-size: 11.5px; color: var(--muted); font-weight: 400; }
 .vrac-all { margin: -4px 4px 8px; font-size: 12.5px; }
+
+/* ═════ Hors connexion ═════ */
+.offline-trip { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; padding: 12px 14px; border-radius: 18px; border: 1px dashed var(--sand); background: var(--card); }
+.offline-trip.on { border-style: solid; border-color: var(--line); }
+.offline-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); color: var(--accent); }
+.offline-trip.on .offline-ic { background: var(--accent); color: var(--card); }
+.offline-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.offline-txt b { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.offline-txt small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.offline-bar { height: 4px; border-radius: 2px; background: #EFE3DC; overflow: hidden; margin-top: 4px; }
+.offline-bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.offline-act { display: grid; justify-items: end; gap: 2px; }
+.offline-act .link-btn { font-size: 12.5px; padding: 2px 0; }
+.offline-banner { position: sticky; top: 0; z-index: 30; padding: calc(6px + env(safe-area-inset-top)) 14px 6px; background: var(--ink); color: var(--card); font-size: 12px; text-align: center; }
+.offline-banner.sync { background: var(--accent); }
+.dest-offline { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: rgba(255,251,248,.92); color: var(--accent); font: 600 10px var(--sans); font-style: normal; }
+.dest-tile-cover { position: relative; }

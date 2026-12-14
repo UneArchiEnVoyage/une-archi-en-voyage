@@ -69,7 +69,10 @@ export function useStudio(userId: string | undefined) {
       window.dispatchEvent(new CustomEvent("studio-change", { detail: (p as { table?: string }).table }));
     });
     ch.subscribe();
-    return () => { supabase.removeChannel(ch); };
+    // Retour du réseau : les modifications faites hors connexion viennent d'être envoyées → tout recharger
+    const resync = () => { reload(); for (const t of ["itinerary_stops", "mood_photos", "mood_categories", "vrac_photos", "reservations", "budget_lines", "budget_categories"]) window.dispatchEvent(new CustomEvent("studio-change", { detail: t })); };
+    window.addEventListener("studio-resync", resync);
+    return () => { supabase.removeChannel(ch); window.removeEventListener("studio-resync", resync); };
   }, [userId, reload]);
 
   return { destinations, posts, ideas, collabs, blocs, ready, missingTables, missingBlocs, reload, setPosts, setBlocs };

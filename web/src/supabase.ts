@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { offlineFetch, setAuthHeaders } from "./offline";
 
 // Ces deux valeurs sont publiques par conception : la sécurité repose sur les règles
 // de la base (chaque compte ne voit que ses lignes), pas sur leur secret.
@@ -9,6 +10,13 @@ export const configured = Boolean(url && anonKey);
 
 export const supabase = createClient(url || "https://example.supabase.co", anonKey || "public-anon-key", {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  // Hors connexion : lectures sur la copie de l'appareil, modifications mises en attente puis envoyées
+  global: { fetch: offlineFetch },
+});
+
+setAuthHeaders(async () => {
+  const { data } = await supabase.auth.getSession();
+  return { apikey: anonKey, authorization: `Bearer ${data.session?.access_token ?? anonKey}` };
 });
 
 export const shareEndpoint = `${url}/functions/v1/share`;

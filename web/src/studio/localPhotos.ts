@@ -136,7 +136,7 @@ export function usePhoto(ref: string | null | undefined): string | null {
     if (!ref) return setSrc(null);
     if (ref.startsWith("http")) return setSrc(ref);
     const hit = cache.get(ref);
-    if (hit) return setSrc(hit);
+    if (hit && (hit.startsWith("blob:") || navigator.onLine)) return setSrc(hit);
     let alive = true;
     (async () => {
       const k = keyOf(ref);
@@ -277,3 +277,20 @@ export async function cacheDocument(ref: string): Promise<number> {
   return b?.size ?? 0;
 }
 export async function uncacheDocument(ref: string) { await idbDel("doc:" + ref); }
+
+/* ───── Copie des photos d'un voyage sur l'appareil (hors connexion) ───── */
+/** Garde une copie (aperçu 2048 px) d'une photo sur l'appareil. Renvoie sa taille et si elle vient d'être ajoutée. */
+export async function cachePhoto(ref: string): Promise<{ size: number; added: boolean }> {
+  if (!ref || ref.startsWith("http")) return { size: 0, added: false };
+  const k = keyOf(ref);
+  const have = (await idbGet(k + ":p")) ?? (await idbGet(k));
+  if (have) return { size: have.size, added: false };
+  if (!isCloud(ref)) return { size: 0, added: false };
+  const url = await signedUrl(ref);
+  const blob = url ? await fetch(url).then((r) => (r.ok ? r.blob() : null)).catch(() => null) : null;
+  if (!blob) return { size: 0, added: false };
+  await idbPut(k + ":p", blob);
+  return { size: blob.size, added: true };
+}
+/** Retire une copie ajoutée par « Télécharger ce voyage » (jamais un original). */
+export async function uncachePhoto(ref: string) { await idbDel(keyOf(ref) + ":p"); cache.delete(ref); }

@@ -10,6 +10,7 @@ import { Vrac } from "./Vrac";
 import { Itinerary, TripNotes } from "./Itinerary";
 import { Budget } from "./Budget";
 import { Reservations } from "./Reservations";
+import { OfflineTrip, useOfflineTrips } from "./OfflineTrip";
 
 interface Props {
   destinations: Destination[];
@@ -251,6 +252,7 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         ) : (
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
+        {hasItin && <OfflineTrip d={d} />}
         {!hasItin && cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
         {shownOrder.map((k, i) => (
@@ -511,9 +513,11 @@ function DestTile({ d, onOpen }: { d: Destination; onOpen: () => void }) {
   const se = seasonOf(d), du = durationOf(d), dates = tripDates(d);
   const sub = d.kind === "bretagne" ? null : d.country;
   const status = d.status === "termine" ? "Fait" : d.status === "en_cours" ? "En cours" : null;
+  const offline = useOfflineTrips().has(d.id);
   return (
     <button className="dest-tile" onClick={onOpen}>
-      <span className="dest-tile-cover">{d.cover_url ? <Photo src={d.cover_url} /> : <span className="dest-tile-empty"><Icon name="pin" size={22} /></span>}</span>
+      <span className="dest-tile-cover">{d.cover_url ? <Photo src={d.cover_url} /> : <span className="dest-tile-empty"><Icon name="pin" size={22} /></span>}
+        {offline && <i className="dest-offline" title="Disponible hors connexion"><Icon name="download" size={12} /> hors ligne</i>}</span>
       <span className="dest-tile-text">
         <b>{d.name}</b>
         <small>{[sub && sub === sub.toUpperCase() ? sub.charAt(0) + sub.slice(1).toLowerCase() : sub, se, d.kind === "bretagne" ? status : null].filter(Boolean).join(" · ")}</small>
