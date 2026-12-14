@@ -550,20 +550,13 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
           {selMode && sel.length > 0 && (
             <div className="vrac-bar vrac-bar-top">
-              <button className="link-btn" onClick={() => setSel(sel.length >= allIds.length ? [] : allIds)}>{sel.length >= allIds.length && allIds.length ? "Aucune" : "Toutes"}</button>
               {sel.length > 0 && <>
                 <button className="tri-ico vrac-del" aria-label="Mettre à la corbeille" onClick={removeSelected}><Icon name="trash" size={17} /></button>
                 <button className="tri-ico" aria-label="Point vert" onClick={() => trier(sel, { couleur_tri: "vert" })}><i className="tri-dot vert" /></button>
                 <button className="tri-ico" aria-label="Point orange" onClick={() => trier(sel, { couleur_tri: "orange" })}><i className="tri-dot orange" /></button>
                 <button className="tri-ico" aria-label="Point rouge" onClick={() => trier(sel, { couleur_tri: "rouge" })}><i className="tri-dot rouge" /></button>
                 <button className="tri-ico" aria-label="Retirer le point" onClick={() => trier(sel, { couleur_tri: null })}>○</button>
-                <button className="tri-ico" aria-label="Commentaire" onClick={() => { setComTexte((items ?? []).find((i) => i.id === sel[0])?.commentaire_tri ?? ""); setTriModal("commentaire"); }}>✎</button>
-                <button className="tri-ico" aria-label="Suggérer un carrousel" onClick={() => setTriModal("suggestion")}>→</button>
-                <button className="tri-ico" aria-label="Valider la suggestion" onClick={() => validerSuggestions(sel)}>✓</button>
-                <button className="link-btn" onClick={() => setMoveTo(true)}>Déplacer</button>
-                {sel.length > 1 && <button className="link-btn" onClick={regroup}>Regrouper</button>}
-                <button className="link-btn" onClick={() => setNewCar(true)}>Carrousel</button>
-                <button className="link-btn" onClick={openBatch}>Retoucher</button>
+                <button className="tri-ico" aria-label="Modifier le commentaire" onClick={() => { setComTexte((items ?? []).find((i) => i.id === sel[0])?.commentaire_tri ?? ""); setTriModal("commentaire"); }}>✎</button>
               </>}
             </div>
           )}
