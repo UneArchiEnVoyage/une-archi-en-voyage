@@ -176,8 +176,6 @@ export function Itinerary({ d }: { d: Destination }) {
     <section className="itin">
       <div className="section-row"><h3>Itinéraire</h3></div>
 
-      <TripNotes d={d} />
-
       <div className="itin-switch" role="tablist">
         {PLANS.map((p) => { const I = PLAN_ICON[p.id]; return (
           <button key={p.id} role="tab" className={plan === p.id ? "on" : ""} onClick={() => setPlan(p.id)}><I /><span>{p.label}</span></button>
@@ -372,7 +370,7 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
 /* ---------- Infos du voyage (notes générales) ---------- */
 const HIDDEN = /^\s*(dates? du voyage|d[ée]partement)\s*:/i;
 
-function TripNotes({ d }: { d: Destination }) {
+export function TripNotes({ d }: { d: Destination }) {
   const visible = (d.notes ?? "").split("\n").filter((l) => !HIDDEN.test(l)).join("\n").trim();
   const [edit, setEdit] = useState<string | null>(null);
   const paras = visible.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -386,6 +384,7 @@ function TripNotes({ d }: { d: Destination }) {
 
   return (
     <>
+      <div className="section-row"><h3>Infos pratiques</h3></div>
       {paras.length ? (
         <div className="trip-notes" onClick={() => setEdit(visible)}>
           {paras.map((p, i) => {

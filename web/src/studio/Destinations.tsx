@@ -7,7 +7,7 @@ import { Photo } from "./Photo";
 import { layoutBloc } from "./Feed";
 import { MoodBoard } from "./MoodBoard";
 import { Vrac } from "./Vrac";
-import { Itinerary } from "./Itinerary";
+import { Itinerary, TripNotes } from "./Itinerary";
 
 interface Props {
   destinations: Destination[];
@@ -208,14 +208,16 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
   const saved = (d.day_titles as Record<string, unknown> | null | undefined)?._sections;
   const [localOrder, setLocalOrder] = useState<SectionKey[] | null>(null);
   useEffect(() => { setLocalOrder(null); }, [d.id]);
-  const order: SectionKey[] = localOrder ?? (Array.isArray(saved) && SECTION_KEYS.every((k) => saved.includes(k)) ? (saved as SectionKey[])
-    : d.status === "termine" ? ["feed", "trier", "itin", "mood"] : ["itin", "mood", "feed", "trier"]);
-  const shownOrder = order.filter((k) => hasItin || k !== "itin");
+  const base: SectionKey[] = d.status === "termine" ? ["feed", "trier", "infos", "itin", "mood", "idees", "collabs"] : ["infos", "itin", "mood", "feed", "trier", "idees", "collabs"];
+  const savedOk = Array.isArray(saved) ? (saved as string[]).filter((k): k is SectionKey => SECTION_KEYS.includes(k as SectionKey)) : null;
+  // ordre enregistré + les rubriques ajoutées depuis (à leur place par défaut, en fin de liste)
+  const order: SectionKey[] = localOrder ?? (savedOk?.length ? [...savedOk, ...base.filter((k) => !savedOk.includes(k))] : base);
+  const shownOrder = order.filter((k) => hasItin || (k !== "itin" && k !== "infos"));
   function moveSection(k: SectionKey, dir: -1 | 1) {
     const i = shownOrder.indexOf(k), j = i + dir;
     if (j < 0 || j >= shownOrder.length) return;
     const next = [...shownOrder]; [next[i], next[j]] = [next[j], next[i]];
-    const full = hasItin ? next : [...next, "itin" as SectionKey];
+    const full = hasItin ? next : [...next, "infos" as SectionKey, "itin" as SectionKey];
     setLocalOrder(full); saveOrder(full);
   }
   async function saveOrder(next: SectionKey[]) {
@@ -297,20 +299,24 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
             </>}
             {k === "trier" && <Vrac destId={d.id} posts={posts} blocs={ordered} onOpenPost={onOpenPost} />}
             {k === "mood" && <MoodBoard destId={d.id} />}
-          </div>
-        ))}
-
+            {k === "infos" && hasItin && <TripNotes d={d} />}
+            {k === "idees" && <>
         <div className="section-row"><h3>Idées</h3><span className="muted">{ideas.length}</span></div>
         {ideas.length === 0 ? <p className="hint">Ajoutez des idées depuis l'onglet Idées.</p> : (
           <ul className="idea-rows">{ideas.map((i) => <li key={i.id}><b>{i.text}</b>{(i.rubrique || i.format) && <small>{[i.rubrique, i.format].filter(Boolean).join(" · ")}</small>}{i.source_url && <a className="link-btn" href={i.source_url} target="_blank" rel="noreferrer">Voir l'original ↗</a>}</li>)}</ul>
         )}
-
+            </>}
+            {k === "collabs" && <>
         <div className="section-row"><h3>Collaborations</h3><span className="muted">{collabs.length}</span></div>
         <ul className="collab-rows">{collabs.map((c) => <CollabRow key={c.id} c={c} />)}</ul>
         <div className="inline-add">
           <input value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="Hôtel, restaurant, office de tourisme…" onKeyDown={(e) => e.key === "Enter" && addCollab()} />
           <button className="btn small" onClick={addCollab} disabled={!partner.trim()}>Ajouter</button>
         </div>
+            </>}
+          </div>
+        ))}
+
       </div>
     </div>
   );
@@ -443,8 +449,8 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
 
 
 /** Notes sans les lignes déjà reprises dans leurs propres champs (dates, département). Les notes ne sont pas modifiées. */
-type SectionKey = "itin" | "feed" | "trier" | "mood";
-const SECTION_KEYS: SectionKey[] = ["itin", "feed", "trier", "mood"];
+type SectionKey = "infos" | "itin" | "feed" | "trier" | "mood" | "idees" | "collabs";
+const SECTION_KEYS: SectionKey[] = ["infos", "itin", "feed", "trier", "mood", "idees", "collabs"];
 export function cleanNotes(notes: string | null): string {
   return (notes ?? "").split("\n").filter((l) => !/^\s*(dates? du voyage|d[ée]partement)\s*:/i.test(l)).join("\n").trim();
 }
