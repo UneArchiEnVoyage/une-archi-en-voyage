@@ -19,7 +19,7 @@ export type Crop = { x: number; y: number; w: number; h: number };
 export type Adjust = {
   exposure: number; brightness: number; contrast: number; highlights: number; shadows: number; whites: number; blacks: number;
   saturation: number; vibrance: number; temperature: number; tint: number; sharpness: number;
-  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "4:3" | "1:1" | "16:9" | "9:16"; crop: Crop;
+  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "3:4" | "1:1" | "16:9" | "9:16"; crop: Crop;
   curve?: Curves; hsl?: Hsl; grade?: Grade; calib?: Calib;
   erase?: Erase; // gomme : propre à chaque photo, jamais copiée par un preset
 };
@@ -126,7 +126,7 @@ void main(){
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
-const RATIOS: Record<Exclude<Adjust["ratio"], "free" | "orig">, number> = { "4:5": 0.8, "4:3": 4 / 3, "1:1": 1, "16:9": 16 / 9, "9:16": 9 / 16 };
+const RATIOS: Record<Exclude<Adjust["ratio"], "free" | "orig">, number> = { "4:5": 0.8, "3:4": 3 / 4, "1:1": 1, "16:9": 16 / 9, "9:16": 9 / 16 };
 const srcAspectOf = (bmp: { width: number; height: number }, a: Adjust) => { const sa = bmp.width / bmp.height; return a.rot90 % 2 ? 1 / sa : sa; };
 export function outAspect(bmp: { width: number; height: number }, a: Adjust) { return srcAspectOf(bmp, a) * a.crop.w / a.crop.h; }
 
@@ -449,7 +449,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         {tab === "crop" && (
           <>
             <div className="pe-formats">
-              {([["free", "Libre"], ["orig", "Original"], ["4:5", "4:5"], ["4:3", "4:3"], ["1:1", "Carré"], ["16:9", "16:9"], ["9:16", "9:16"]] as const).map(([k, l]) => (
+              {([["free", "Libre"], ["orig", "Original"], ["4:5", "4:5"], ["3:4", "3:4"], ["1:1", "Carré"], ["16:9", "16:9"], ["9:16", "9:16"]] as const).map(([k, l]) => (
                 <button key={k} className={a.ratio === k ? "on" : ""} onClick={() => setRatio(k)}>{l}</button>
               ))}
             </div>
