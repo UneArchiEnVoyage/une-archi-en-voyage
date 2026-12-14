@@ -319,8 +319,12 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     const batch = all.filter((v) => lastAt - Date.parse(v.created_at!) < 20 * 60 * 1000 && v.taken_at);
     if (!batch.length) return null;
     const ts = batch.map((v) => Date.parse(v.taken_at!)).sort((a, b) => a - b);
-    const f = (t: number) => new Date(t).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    return ts.length > 1 && ts[0] !== ts[ts.length - 1] ? `photos prises du ${f(ts[0])} au ${f(ts[ts.length - 1])}` : `photo prise le ${f(ts[0])}`;
+    const f = (t: number) => {
+      const d = new Date(t);
+      const jour = d.toLocaleString("fr-FR", { day: "numeric", month: "short" });
+      return `${jour} à ${d.getHours()}h${String(d.getMinutes()).padStart(2, "0")}`;
+    };
+    return ts.length > 1 && ts[0] !== ts[ts.length - 1] ? `du ${f(ts[0])} au ${f(ts[ts.length - 1])}` : `le ${f(ts[0])}`;
   }, [items]);
 
   // ───── Envoyer dans un post (couverture ou carrousel) : la photo est mise de côté, pas effacée ─────
@@ -560,7 +564,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")} aria-label="Point rouge"><i /> {counts.rouge}</button>
             <button className={`tri-p rond ${filtre === "aucune" ? "on" : ""}`} onClick={() => setFiltre("aucune")} aria-label="Non analysées"><i /> {counts.aucune}</button>
             <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
-              onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
+              onClick={() => { setSelMode((m) => !m); setSel([]); }} aria-label={selMode ? "Terminer la sélection" : "Sélectionner"} title={selMode ? "Terminer la sélection" : "Sélectionner"}>{selMode ? "OK" : "✓"}</button>
           </div>
 
           {sections.filter((s) => s.id === NONE).map((s) => {
