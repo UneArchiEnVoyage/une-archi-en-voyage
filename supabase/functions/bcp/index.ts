@@ -564,6 +564,7 @@ const tools: Tool[] = [
     inputSchema: obj({
       destination: { type: "string", description: "Nom de la destination (facultatif)" },
       classement: { type: "string", enum: ["non_classees", "toutes_a_trier"], description: "non_classees (défaut) = sans section ; toutes_a_trier = toutes les photos pas encore placées dans un carrousel" },
+      couleur: { type: "string", enum: ["vert", "orange", "rouge", "aucune"], description: "Filtrer par point de tri : vert, orange, rouge, ou aucune (pas encore analysée)" },
       decalage: { type: "integer", description: "Nombre de photos à sauter (0 par défaut) : pour voir le lot suivant" },
       limite: { type: "integer", description: "Nombre de photos par lot (5 par défaut, 10 au maximum)" },
     }),
@@ -571,10 +572,12 @@ const tools: Tool[] = [
       const destId = await destinationId(uid, a.destination);
       const limite = Math.min(Number(a.limite) || 5, 10);
       const de = Math.max(Number(a.decalage) || 0, 0);
-      let q = db.from("vrac_photos").select("id,destination_id,bloc_id,position,post_id,taken_at,ref", { count: "exact" })
+      let q = db.from("vrac_photos").select("id,destination_id,bloc_id,position,post_id,taken_at,ref,couleur_tri,commentaire_tri,post_suggere_id", { count: "exact" })
         .eq("user_id", uid).is("post_id", null).order("position", { ascending: true }).range(de, de + limite - 1);
       if (destId) q = q.eq("destination_id", destId);
       if (a.classement !== "toutes_a_trier") q = q.is("bloc_id", null);
+      if (a.couleur === "aucune") q = q.is("couleur_tri", null);
+      else if (a.couleur) q = q.eq("couleur_tri", a.couleur as string);
       const { data, error, count } = await q;
       if (error) throw error;
       const photos = [];
@@ -582,7 +585,7 @@ const tools: Tool[] = [
       for (const r of data ?? []) {
         const m = await miniature(r.ref);
         if (m.bloc) __blocks.push(m.bloc);
-        photos.push({ id: r.id, destination_id: r.destination_id, bloc_id: r.bloc_id, position: r.position, taken_at: r.taken_at, statut: m.statut });
+        photos.push({ id: r.id, destination_id: r.destination_id, bloc_id: r.bloc_id, position: r.position, taken_at: r.taken_at, point: r.couleur_tri ?? "aucun (pas encore analysée)", commentaire: r.commentaire_tri ?? null, carrousel_suggere: r.post_suggere_id ?? null, statut: m.statut });
       }
       return { total_a_voir: count ?? null, decalage: de, nombre_dans_ce_lot: photos.length, photos, __blocks };
     },
@@ -727,6 +730,67 @@ const tools: Tool[] = [
       return { groupes_trouves: groupes.length, groupes: resultat, __blocks };
     },
   },
+  {
+    name: "trier_photos", title: "Trier des photos", write: true,
+    description: "Renseigne le tri de photos d'À trier : couleur (vert = à conserver, orange = à revoir, rouge = à écarter, aucune = effacer), commentaire (vide = effacer), et carrousel suggéré (post = identifiant d'un carrousel, aucune = effacer). Ne supprime rien et ne place rien : pour placer, utiliser valider_suggestions ou placer_photos.",
+    inputSchema: obj({
+      ids: { type: "array", items: { type: "string" }, description: "Identifiants des photos d'À trier" },
+      couleur: { type: "string", enum: ["vert", "orange", "rouge", "aucune"] },
+      commentaire: { type: "string" },
+      post_suggere: { type: "string", description: "Identifiant du carrousel suggéré, ou « aucune »" },
+    }, ["ids"]),
+    async run(uid, a) {
+      const ids = (a.ids as string[]) ?? [];
+      const patch: Record<string, unknown> = {};
+      if (a.couleur !== undefined) patch.couleur_tri = a.couleur === "aucune" ? null : a.couleur;
+      if (a.commentaire !== undefined) patch.commentaire_tri = str(a.commentaire) ?? null;
+      if (a.post_suggere !== undefined) {
+        if (a.post_suggere === "aucune") patch.post_suggere_id = null;
+        else {
+          const { data: p } = await db.from("posts").select("id").eq("user_id", uid).eq("id", a.post_suggere as string).maybeSingle();
+          if (!p) throw new Error("Carrousel suggéré introuvable.");
+          patch.post_suggere_id = p.id;
+        }
+      }
+      if (!Object.keys(patch).length) throw new Error("Rien à changer : donner couleur, commentaire ou post_suggere.");
+      const { data, error } = await db.from("vrac_photos").update(patch).eq("user_id", uid).in("id", ids).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Aucune photo trouvée dans À trier.");
+      return { ok: true, photos_modifiees: data.length };
+    },
+  },
+  {
+    name: "valider_suggestions", title: "Valider les carrousels suggérés", write: true,
+    description: "Place dans leur carrousel suggéré les photos d'À trier qui ont une suggestion (ids facultatifs ; sinon toutes les photos de la destination avec une suggestion). Une photo placée n'a plus de suggestion. Ne supprime rien.",
+    inputSchema: obj({
+      destination: { type: "string", description: "Nom de la destination (facultatif)" },
+      ids: { type: "array", items: { type: "string" }, description: "Photos précises (facultatif)" },
+    }),
+    async run(uid, a) {
+      const destId = await destinationId(uid, a.destination);
+      let q = db.from("vrac_photos").select("id,ref,post_suggere_id").eq("user_id", uid).not("post_suggere_id", "is", null).is("post_id", null);
+      if (destId) q = q.eq("destination_id", destId);
+      if (Array.isArray(a.ids) && a.ids.length) q = q.in("id", a.ids as string[]);
+      const { data: rowsBruts, error } = await q;
+      if (error) throw error;
+      const lignes = (rowsBruts ?? []) as { id: string; ref: string; post_suggere_id: string }[];
+      const parPost = new Map<string, { id: string; ref: string }[]>();
+      for (const r of lignes) parPost.set(r.post_suggere_id, [...(parPost.get(r.post_suggere_id) ?? []), { id: r.id, ref: r.ref }]);
+      let placees = 0;
+      for (const [postId, liste] of parPost) {
+        const { data: post } = await db.from("posts").select("photos,format").eq("user_id", uid).eq("id", postId).maybeSingle();
+        if (!post) continue;
+        const actuelles: string[] = Array.isArray(post.photos) ? post.photos : [];
+        const next = [...actuelles, ...liste.map((r) => r.ref).filter((x) => !actuelles.includes(x))];
+        const { error: e1 } = await db.from("posts").update({ photos: next, format: next.length > 1 ? "carrousel" : post.format }).eq("user_id", uid).eq("id", postId);
+        if (e1) throw e1;
+        const { error: e2 } = await db.from("vrac_photos").update({ post_id: postId, post_suggere_id: null }).eq("user_id", uid).in("id", liste.map((r) => r.id));
+        if (e2) throw e2;
+        placees += liste.length;
+      }
+      return { ok: true, photos_placees: placees, carrousels_touches: parPost.size };
+    },
+  },
   /* ───── Suppressions (à la demande de Maëlig) ───── */
   ...([
     ["supprimer_post", "Supprimer un post", "posts", "Supprime définitivement un post (ses photos restent sur l'iPhone)."],
@@ -762,7 +826,7 @@ const INSTRUCTIONS =
   "« itineraire » (une étape par lieu, avec jour, heure, plan beau/pluie, note et idée de prise de vue) plutôt que du texte dans les notes. " +
   "Publications : chaque post a une numérotation automatique « Bloc N – Post M » (champ slot_label / numero), calculée selon sa position réelle et mise à jour seule à chaque déplacement ; ne jamais l'écrire dans le titre, qui est un titre personnalisé facultatif. " +
   "Itinéraire : une étape a aussi catégorie, durée, tarif par personne et devise, horaires d'ouverture, site, lien et statut de réservation, trajet vers l'étape suivante (travel) et photos. Déplacer une étape = modifier son jour (day) et sa position ; la dupliquer = la créer à nouveau dans un autre plan ou jour. " +
-  "À trier (a_trier) : chaque photo a une section de pré-tri (bloc_id ; vide = « Non classées ») et une place libre (position). Une photo placée dans un post garde sa ligne avec post_id rempli : elle est alors masquée dans À trier ; vider post_id (et retirer la photo du post) la remet exactement à sa place. Ne jamais supprimer une photo pour la « déplacer ». Espace de tri permanent (pour toute destination, sans demander à Maëlig à chaque fois) : voir_photos montre les photos non classées par lots (decalage, limite) ; voir_carrousels montre les carrousels et leurs couvertures (photos numérotées, 1 = couverture) ; placer_photos met des photos d'À trier dans un carrousel ; retirer_du_carrousel les remet dans À trier ; ordonner_carrousel réorganise un carrousel ; doublons repère les photos en double. Ces commandes ne suppriment jamais rien. Supprimer une photo en double : seulement avec l'accord de Maëlig, via supprimer (rubrique a_trier, confirmation SUPPRIMER). Les originaux ne sont jamais transmis, seulement des miniatures jointes. " +
+  "À trier (a_trier) : chaque photo a une section de pré-tri (bloc_id ; vide = « Non classées ») et une place libre (position). Une photo placée dans un post garde sa ligne avec post_id rempli : elle est alors masquée dans À trier ; vider post_id (et retirer la photo du post) la remet exactement à sa place. Ne jamais supprimer une photo pour la « déplacer ». Espace de tri permanent (pour toute destination, sans demander à Maëlig à chaque fois) : voir_photos montre les photos non classées par lots (decalage, limite) ; voir_carrousels montre les carrousels et leurs couvertures (photos numérotées, 1 = couverture) ; placer_photos met des photos d'À trier dans un carrousel ; retirer_du_carrousel les remet dans À trier ; ordonner_carrousel réorganise un carrousel ; doublons repère les photos en double ; trier_photos renseigne le point couleur (vert = à conserver, orange = à revoir, rouge = à écarter), un commentaire et le carrousel suggéré ; valider_suggestions place les photos dans leur carrousel suggéré (filtrer voir_photos par couleur). Ces commandes ne suppriment jamais rien. Supprimer une photo en double : seulement avec l'accord de Maëlig, via supprimer (rubrique a_trier, confirmation SUPPRIMER). Les originaux ne sont jamais transmis, seulement des miniatures jointes. " +
   "Retouches : la rubrique retouches garde, pour chaque photo retouchée dans l'appli, l'original (toujours conservé) et les réglages ; presets_photo contient les réglages favoris de Maëlig. Ne pas modifier current_ref/original_ref à la main. " +
   "Mood board : chaque inspiration (rubrique mood_board) peut avoir plusieurs catégories (category_ids, identifiants de categories_mood_board ; category_id = la première), une taille et un cadre de vignette (tile_size, frame, focal_x/focal_y), des idées photo (shot, framing, angle) et vidéo (video_idea, movement, reel_concept), des lieux associés (lieux), un moment et une météo idéals, et peut être reliée à une étape (stop_id). " +
   "Réservations (rubrique reservations) et budget (rubrique budget, lignes prevu ou reel, taux de conversion vers l'euro) sont reliables aux étapes ; une réservation ne compte dans le budget que via une ligne liée (reservation_id). " +

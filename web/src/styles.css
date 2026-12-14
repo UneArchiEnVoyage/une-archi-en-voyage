@@ -1150,6 +1150,24 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vtri-secall { margin-left: auto; font-size: 12.5px; width: auto; min-height: 0; }
 .vtri-check { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #fff; background: rgba(0,0,0,.18); color: var(--card); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 .vtri-check.on { background: var(--accent); border-color: var(--card); }
+
+/* Tri des photos : points de couleur, suggestion, commentaire, filtres */
+.tri-dot { position: absolute; top: 7px; left: 7px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); display: inline-block; }
+.tri-dot.vert { background: #5b8c5a; }
+.tri-dot.orange { background: #d98a2b; }
+.tri-dot.rouge { background: #b84a3e; }
+.tri-sug { position: absolute; left: 4px; right: 4px; bottom: 4px; font-size: 10.5px; line-height: 1.2; padding: 2px 5px; border-radius: 4px; background: rgba(0,0,0,.55); color: #fff; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tri-com { position: absolute; top: 5px; right: 32px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.tri-filtres { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.tri-filtres button { border: 1px solid var(--line, #d8cfc4); background: transparent; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; color: inherit; display: inline-flex; align-items: center; gap: 5px; }
+.tri-filtres button.on { background: var(--accent); color: var(--card); border-color: var(--accent); }
+.tri-filtres button i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.tri-p.vert i { background: #5b8c5a; }
+.tri-p.orange i { background: #d98a2b; }
+.tri-p.rouge i { background: #b84a3e; }
+.tri-link i.tri-dot { position: static; width: 10px; height: 10px; border: none; box-shadow: none; vertical-align: middle; margin-right: 2px; }
+.tri-texte { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line, #d8cfc4); border-radius: 8px; margin: 8px 0 12px; }
+.tri-choix { display: grid; gap: 8px; margin-top: 10px; }
 .vtri-toast { position: fixed; left: 50%; bottom: calc(var(--tabbar) + 18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px); padding: 10px 10px 10px 16px; border-radius: 16px; background: var(--ink); color: var(--card); font-size: 13px; box-shadow: 0 10px 28px rgba(63,17,22,.3); animation: vtri-in .2s ease-out; }
 .vtri-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vtri-toast button { flex: none; border: 0; background: none; color: #E9CFC6; font: 600 13px var(--sans); padding: 6px 8px; cursor: pointer; }

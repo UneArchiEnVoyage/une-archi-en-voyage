@@ -13,7 +13,8 @@ import { useLongPressDrag } from "./useLongPressDrag";
 import { returnToTrier } from "./vracOrigin";
 import type { Bloc, Post } from "./model";
 
-type V = { id: string; ref: string; bloc_id?: string | null; position?: number | null; created_at?: string; post_id?: string | null; taken_at?: string | null };
+type V = { id: string; ref: string; bloc_id?: string | null; position?: number | null; created_at?: string; post_id?: string | null; taken_at?: string | null; couleur_tri?: "vert" | "orange" | "rouge" | null; commentaire_tri?: string | null; post_suggere_id?: string | null };
+type Couleur = "vert" | "orange" | "rouge";
 type Target = { p: Post; label: string };
 type Undo = { label: string; run: () => Promise<void>; finalize?: () => Promise<void> };
 type Section = { id: string; blocId: string | null; label: string };
@@ -41,7 +42,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   const [viewer, setViewer] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    let r = await supabase.from("vrac_photos").select("id,ref,bloc_id,position,created_at,post_id,taken_at").eq("destination_id", destId).order("created_at", { ascending: true });
+    let r = await supabase.from("vrac_photos").select("id,ref,bloc_id,position,created_at,post_id,taken_at,couleur_tri,commentaire_tri,post_suggere_id").eq("destination_id", destId).order("created_at", { ascending: true });
     if (r.error) r = await supabase.from("vrac_photos").select("id,ref,bloc_id,position,created_at").eq("destination_id", destId).order("created_at", { ascending: true }) as typeof r;
     const { data, error } = r;
     setMissing(Boolean(error));
@@ -75,7 +76,20 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     return m;
   }, [visible, sections, secOf]);
   // Ordre de la galerie (sections les unes après les autres) : c'est l'ordre du plein écran
-  const gallery = useMemo(() => sections.flatMap((s) => bySection.get(s.id) ?? []), [sections, bySection]);
+  // Galerie unique : toutes les photos non placées, dans l'ordre libre (c'est aussi l'ordre du plein écran)
+  const gallery = useMemo(() => visible, [visible]);
+  // Galerie unique « Non classées » (sans séparation par bloc), avec filtre par point de tri
+  const [filtre, setFiltre] = useState<"" | Couleur | "aucune">("");
+  const [triModal, setTriModal] = useState<null | "commentaire" | "suggestion">(null);
+  const [comTexte, setComTexte] = useState("");
+  const counts = useMemo(() => ({
+    tout: visible.length,
+    vert: visible.filter((v) => v.couleur_tri === "vert").length,
+    orange: visible.filter((v) => v.couleur_tri === "orange").length,
+    rouge: visible.filter((v) => v.couleur_tri === "rouge").length,
+    aucune: visible.filter((v) => !v.couleur_tri).length,
+  }), [visible]);
+  const shownList = useMemo(() => visible.filter((v) => filtre === "" || (filtre === "aucune" ? !v.couleur_tri : v.couleur_tri === filtre)), [visible, filtre]);
 
   async function setSectionClosed(id: string, isClosed: boolean) {
     const next = isClosed ? [...new Set([...closed, id])] : closed.filter((x) => x !== id);
@@ -169,6 +183,37 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     return { bloc: b, index: i + 1, label: sections.find((x) => x.id === b.id)?.label ?? `Bloc ${i + 1}`, cells, num };
   }), [orderedBlocs, live, sections]);
   const looseTargets = useMemo(() => live.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)), [live, blocs]);
+
+  /** « Bloc 1 – Post 3 » : l'emplacement d'un carrousel dans le fil. */
+  const slotLabelOf = (postId: string) => {
+    const p = live.find((x) => x.id === postId) ?? posts.find((x) => x.id === postId);
+    if (!p) return "Carrousel";
+    const fb = feedBlocs.find((f) => f.bloc.id === p.bloc_id);
+    if (!fb) return p.slot_label || p.title || "Carrousel";
+    return `Bloc ${fb.index} – Post ${fb.num.get(p.id) ?? "?"}`;
+  };
+  /** Enregistre le tri (point, commentaire, suggestion) pour les photos choisies. Ne supprime ni ne déplace rien. */
+  async function trier(ids: string[], dbPatch: Record<string, unknown>) {
+    if (!ids.length) return;
+    const { error } = await supabase.from("vrac_photos").update(dbPatch).in("id", ids);
+    if (error) { alert("Le tri n'a pas pu être enregistré. Réessayez."); return; }
+    setItems((x) => (x ?? []).map((i) => (ids.includes(i.id) ? { ...i, ...dbPatch } : i)));
+  }
+  /** Place chaque photo choisie dans son carrousel suggéré, puis efface la suggestion. */
+  async function validerSuggestions(ids: string[]) {
+    const groupes = new Map<string, string[]>();
+    for (const id of ids) {
+      const v = (items ?? []).find((i) => i.id === id);
+      if (v?.post_suggere_id && !v.post_id) groupes.set(v.post_suggere_id, [...(groupes.get(v.post_suggere_id) ?? []), id]);
+    }
+    for (const [postId, liste] of groupes) {
+      const p = posts.find((x) => x.id === postId);
+      if (!p) continue;
+      await send(liste, { p, label: nameOf(p) });
+      await trier(liste, { post_suggere_id: null });
+    }
+    setSel([]);
+  }
   const findPost = (id: string) => posts.find((p) => p.id === id);
   const cellOf = (p: Post): { bloc: string | null; pos: number | null } => {
     const fb = feedBlocs.find((f) => f.bloc.id === p.bloc_id);
@@ -403,7 +448,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   const [moveTo, setMoveTo] = useState(false);
   const dragItem = drag ? (items ?? []).find((i) => i.id === drag.id) ?? (drag.id.startsWith("P:") ? (() => { const p = findPost(drag.id.slice(2)); return p ? { id: drag.id, ref: p.photos[0] ?? "" } : null; })() : null) : null;
   const n = visible.length;
-  const allIds = gallery.map((v) => v.id);
+  const allIds = shownList.map((v) => v.id);
   const openViewer = (v: V) => setViewer(gallery.findIndex((x) => x.id === v.id));
   function closeViewer(index: number) {
     const v = gallery[index];
@@ -499,8 +544,16 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             )}
           </div>
 
-          {sections.map((s) => {
-            const list = bySection.get(s.id) ?? [];
+          <div className="tri-filtres" role="group" aria-label="Filtrer par point de tri">
+            <button className={filtre === "" ? "on" : ""} onClick={() => setFiltre("")}>Tout <small>{counts.tout}</small></button>
+            <button className={`tri-p vert ${filtre === "vert" ? "on" : ""}`} onClick={() => setFiltre("vert")}><i /> {counts.vert}</button>
+            <button className={`tri-p orange ${filtre === "orange" ? "on" : ""}`} onClick={() => setFiltre("orange")}><i /> {counts.orange}</button>
+            <button className={`tri-p rouge ${filtre === "rouge" ? "on" : ""}`} onClick={() => setFiltre("rouge")}><i /> {counts.rouge}</button>
+            <button className={filtre === "aucune" ? "on" : ""} onClick={() => setFiltre("aucune")}>Non analysées <small>{counts.aucune}</small></button>
+          </div>
+
+          {sections.filter((s) => s.id === NONE).map((s) => {
+            const list = shownList;
             const isClosed = closed.includes(s.id);
             if (s.id === NONE && !list.length && sections.length > 1 && !drag && !selMode) return null;
             return (
@@ -527,6 +580,9 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                           className={`vrac-item ${k >= 0 ? "on" : ""} ${drag && (drag.id === v.id || (sel.includes(drag.id) && k >= 0)) ? "lifted" : ""} ${drag && drag.over === `photo:${v.id}` && drag.id !== v.id ? "over" : ""}`}
                           {...handlers(v.id)} onClick={() => { if (wasDrag()) return; if (selMode) toggle(v.id); else openViewer(v); }}>
                           <Photo src={v.ref} thumb />
+                          {v.couleur_tri && <span className={`tri-dot ${v.couleur_tri}`} aria-label={`Point ${v.couleur_tri}`} />}
+                          {v.post_suggere_id && <span className="tri-sug">→ {slotLabelOf(v.post_suggere_id)}</span>}
+                          {v.commentaire_tri && <span className="tri-com" aria-label="Commentaire">✎</span>}
                           {selMode && <span className={`vtri-check ${k >= 0 ? "on" : ""}`}>{k >= 0 ? k + 1 : ""}</span>}
                         </button>
                       );
@@ -546,10 +602,43 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                 {sel.length > 1 && <button className="link-btn" onClick={regroup}>Regrouper</button>}
                 <button className="link-btn" onClick={() => setNewCar(true)}>Carrousel</button>
                 <button className="link-btn" onClick={openBatch}>Retoucher</button>
+                <button className="link-btn tri-link" onClick={() => trier(sel, { couleur_tri: "vert" })}><i className="tri-dot vert" /> Vert</button>
+                <button className="link-btn tri-link" onClick={() => trier(sel, { couleur_tri: "orange" })}><i className="tri-dot orange" /> Orange</button>
+                <button className="link-btn tri-link" onClick={() => trier(sel, { couleur_tri: "rouge" })}><i className="tri-dot rouge" /> Rouge</button>
+                <button className="link-btn" onClick={() => trier(sel, { couleur_tri: null })}>Sans point</button>
+                <button className="link-btn" onClick={() => { setComTexte((items ?? []).find((i) => i.id === sel[0])?.commentaire_tri ?? ""); setTriModal("commentaire"); }}>Commentaire</button>
+                <button className="link-btn" onClick={() => setTriModal("suggestion")}>Suggérer</button>
+                <button className="link-btn" onClick={() => validerSuggestions(sel)}>Valider suggestion</button>
                 <button className="link-btn vrac-del" onClick={removeSelected}><Icon name="trash" size={15} /></button>
               </>}
             </div>
           )}
+        </div>
+      )}
+
+      {triModal && (
+        <div className="modal-backdrop" onClick={() => setTriModal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            {triModal === "commentaire" ? (
+              <>
+                <h2>Commentaire</h2>
+                <p className="hint">{sel.length} photo{sel.length > 1 ? "s" : ""} : facultatif, pour vous rappeler ce que vous voulez en faire.</p>
+                <textarea className="tri-texte" value={comTexte} onChange={(e) => setComTexte(e.target.value)} rows={3} />
+                <button className="btn" onClick={() => { trier(sel, { commentaire_tri: comTexte.trim() || null }); setTriModal(null); }}>Enregistrer</button>
+              </>
+            ) : (
+              <>
+                <h2>Carrousel suggéré</h2>
+                <p className="hint">Choisissez où ranger {sel.length > 1 ? "ces photos" : "cette photo"}. Rien n'est déplacé tant que vous ne validez pas.</p>
+                <div className="tri-choix">
+                  {posts.map((p) => (
+                    <button key={p.id} className="btn ghost" onClick={() => { trier(sel, { post_suggere_id: p.id }); setTriModal(null); }}>{slotLabelOf(p.id)}</button>
+                  ))}
+                  <button className="btn ghost" onClick={() => { trier(sel, { post_suggere_id: null }); setTriModal(null); }}>Aucune suggestion</button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
 
