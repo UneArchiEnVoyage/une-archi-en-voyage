@@ -125,6 +125,17 @@ export function Itinerary({ d }: { d: Destination }) {
     load();
   }
 
+  const [uploading, setUploading] = useState<string | null>(null);
+  async function addPhoto(s: Stop, f: File) {
+    setUploading(s.id);
+    try {
+      const ref = await savePhoto(f);
+      await supabase.from("itinerary_stops").update({ photo: ref }).eq("id", s.id);
+      setStops((x) => (x ?? []).map((y) => (y.id === s.id ? { ...y, photo: ref } : y)));
+    } catch { alert("La photo n'a pas pu être ajoutée."); }
+    setUploading(null);
+  }
+
   async function move(s: Stop, dir: -1 | 1) {
     const i = list.findIndex((x) => x.id === s.id), j = i + dir;
     if (j < 0 || j >= list.length) return;
@@ -190,7 +201,12 @@ export function Itinerary({ d }: { d: Destination }) {
                     {s.shot && <p className="itin-shot"><Camera /> {s.shot}</p>}
                     {s.address && <small className="itin-addr">{s.address}</small>}
                   </div>
-                  {s.photo && <span className="itin-photo"><Photo src={s.photo} /></span>}
+                  {s.photo ? <span className="itin-photo"><Photo src={s.photo} /></span> : (
+                    <label className="itin-photo itin-photo-add" onClick={(e) => e.stopPropagation()} aria-label="Ajouter une photo">
+                      {uploading === s.id ? <small>…</small> : <><Icon name="image" size={18} /><small>Photo</small></>}
+                      <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(s, f); e.target.value = ""; }} />
+                    </label>
+                  )}
                 </div>
                 <div className="itin-actions">
                   <a href={mapsUrl(s, d)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="pin" size={14} /> Maps</a>

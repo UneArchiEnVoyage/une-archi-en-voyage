@@ -816,3 +816,6 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .itin-editor .actions { display: flex; align-items: center; gap: 8px; }
 .itin-editor .grow { flex: 1; }
 .danger-link { color: var(--danger) !important; }
+
+.itin-photo-add { display: grid; place-items: center; align-content: center; gap: 3px; background: none; border: 1px dashed var(--sand); color: var(--sand); cursor: pointer; }
+.itin-photo-add small { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
