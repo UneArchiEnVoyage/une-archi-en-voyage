@@ -151,6 +151,24 @@ export function usePhoto(ref: string | null | undefined): string | null {
   return src;
 }
 
+/** Photo en pleine qualité (plein écran, zoom) : l'original de l'appareil, sinon la version en ligne. */
+export function usePhotoFull(ref: string | null | undefined, enabled = true): string | null {
+  const preview = usePhoto(ref);
+  const [full, setFull] = useState<string | null>(null);
+  useEffect(() => {
+    setFull(null);
+    if (!ref || !enabled || ref.startsWith("http")) return;
+    let alive = true, made: string | null = null;
+    (async () => {
+      const b = await idbGet(keyOf(ref));
+      if (b) { made = URL.createObjectURL(b); if (alive) setFull(made); else URL.revokeObjectURL(made); return; }
+      if (isCloud(ref)) { const u = await signedUrl(ref); if (alive) setFull(u); }
+    })().catch(() => undefined);
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [ref, enabled]);
+  return full ?? preview;
+}
+
 /* ───── Envoi automatique des anciennes photos « local: » présentes sur cet appareil ───── */
 let syncing = false;
 export async function syncLocalPhotos(): Promise<number> {

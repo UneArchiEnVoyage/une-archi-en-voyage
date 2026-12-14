@@ -3,6 +3,7 @@ import { supabase } from "../supabase";
 import { Icon } from "../components/Icon";
 import { FORMATS, POST_STATUSES, RUBRIQUES, toLocalInput, type Bloc, type Destination, type Post } from "./model";
 import { photoFile, savePhoto } from "./localPhotos";
+import { returnToTrier } from "./vracOrigin";
 import { PhotoEditor } from "./PhotoEditor";
 import { orderByDate, saveUpdates } from "./dateSync";
 import { Photo } from "./Photo";
@@ -71,6 +72,9 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
     if (res.error) return setError("Enregistrement impossible : " + res.error.message);
     // Date ou bloc changés : le feed suit l'ordre des dates
     const saved = res.data as Post;
+    // Photos retirées du post : elles retournent dans « À trier », à leur ancienne place (jamais supprimées)
+    const removed = (post?.photos ?? []).filter((r) => !photos.includes(r));
+    if (removed.length) await returnToTrier(saved.id, removed, saved.destination_id, saved.bloc_id).catch(() => undefined);
     const before = allPosts.find((x) => x.id === saved.id);
     if (!before || before.scheduled_at !== saved.scheduled_at || before.bloc_id !== saved.bloc_id) {
       const next = [...allPosts.filter((x) => x.id !== saved.id), saved];
@@ -105,7 +109,7 @@ export function PostEditor({ post, destinations, blocs, allPosts, onClose }: Pro
               <div className="photo-tools">
                 <button onClick={() => movePhoto(i, -1)} aria-label="Avancer">‹</button>
                 <button onClick={() => setRetouching(i)} aria-label="Retoucher">✎</button>
-                <button onClick={() => set({ photos: photos.filter((u) => u !== url) })} aria-label="Retirer">×</button>
+                <button onClick={() => set({ photos: photos.filter((u) => u !== url) })} aria-label="Remettre dans À trier" title="Remettre dans « À trier »">×</button>
                 <button onClick={() => movePhoto(i, 1)} aria-label="Reculer">›</button>
               </div>
             </figure>
