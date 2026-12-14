@@ -366,7 +366,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
       return;
     }
     if (target.startsWith("cell:")) { const [, bloc, pos] = target.split(":"); createAt(ids, bloc, Number(pos)); return; }
-    if (target.startsWith("post:")) { const post = findPost(target.slice(5)); if (post) setCoverDrop({ ids, post }); }
+    if (target.startsWith("post:")) { const post = findPost(target.slice(5)); if (post) send(ids, { p: post, label: nameOf(post) }); }
   });
   // Section repliée survolée pendant un glisser : elle s'ouvre après un court instant
   useEffect(() => {
@@ -429,7 +429,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   );
 
   const help = drag?.id.startsWith("P:") ? "Lâchez sur une autre case pour déplacer ou intervertir la publication"
-    : drag ? "Lâchez sur une case du feed (couverture), une section, ou entre deux photos"
+    : drag ? "Lâchez sur un post (la photo passe derrière), une section, ou entre deux photos"
     : selMode ? (sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} choisie${sel.length > 1 ? "s" : ""} : touchez une section ou un post pour ${sel.length > 1 ? "les y" : "l'y"} mettre` : "Touchez les photos à choisir")
     : `${n} photo${n > 1 ? "s" : ""} · toucher pour voir en grand · appui long pour déplacer`;
 
@@ -464,55 +464,35 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
               <button className={`vtri-mode ${selMode ? "on" : ""}`} style={{ visibility: drag ? "hidden" : "visible" }}
                 onClick={() => { setSelMode((m) => !m); setSel([]); }}>{selMode ? "OK" : "Sélectionner"}</button>
             </div>
-            <div className="vfeed" data-hscroll>
-              {feedBlocs.map((fb) => {
-                const open = !closed.includes(`feed:${fb.bloc.id}`);
-                return (
-                  <div key={fb.bloc.id} className={`vfeed-bloc ${open ? "" : "closed"}`}>
-                    <button className={`vfeed-h ${drag?.over === `fbloc:${fb.bloc.id}` ? "over" : ""}`} data-drop={`fbloc:${fb.bloc.id}`}
-                      onClick={() => setSectionClosed(`feed:${fb.bloc.id}`, open)}>
-                      <span className="vtri-arrow" aria-hidden>›</span>{fb.label}
-                    </button>
-                    {open && (
-                      <div className="vfeed-grid">
-                        {fb.cells.slice(0, 9).map((p, d) => {
-                          const pos = 9 - d;
-                          if (!p) {
-                            const key = `cell:${fb.bloc.id}:${pos}`;
-                            return <button key={key} data-drop={key} className={`vfeed-cell empty ${drag?.over === key ? "over" : ""}`}
-                              onClick={() => (sel.length ? createAt(sel, fb.bloc.id, pos) : onOpenPost({ bloc_id: fb.bloc.id, destination_id: destId, position: pos, slot_label: `Bloc ${fb.index} – Post ${d + 1}` }))}
-                              aria-label={`Bloc ${fb.index} – Post ${d + 1}`}><small>{d + 1}</small></button>;
-                          }
-                          const key = `post:${p.id}`;
-                          return (
-                            <button key={p.id} data-drop={key} {...handlers(`P:${p.id}`)}
-                              className={`vfeed-cell ${drag?.over === key && drag.id !== `P:${p.id}` ? "over" : ""} ${drag?.id === `P:${p.id}` ? "lifted" : ""}`}
-                              onClick={() => { if (wasDrag()) return; if (sel.length) setCoverDrop({ ids: sel, post: p }); else onOpenPost(p); }}
-                              aria-label={p.slot_label || `Post ${d + 1}`}>
-                              <Photo src={p.photos[0]} thumb />
-                              {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+            {(feedBlocs.some((f) => f.cells.some(Boolean)) || looseTargets.length > 0) && (
+              <div className="vpost-strip" data-hscroll>
+                {feedBlocs.filter((f) => f.cells.some(Boolean)).map((fb) => (
+                  <div key={fb.bloc.id} className="vpost-group">
+                    <span className="vpost-bloc">Bloc {fb.index}</span>
+                    {fb.cells.slice(0, 9).map((p, d) => p && (
+                      <button key={p.id} data-drop={`post:${p.id}`} className={`vpost ${drag?.over === `post:${p.id}` ? "over" : ""}`}
+                        onClick={() => { if (wasDrag()) return; if (sel.length) send(sel, { p, label: nameOf(p) }); else onOpenPost(p); }}
+                        aria-label={p.slot_label || `Post ${d + 1}`}>
+                        <Photo src={p.photos[0]} thumb />
+                        <b>{d + 1}</b>
+                        {p.photos.length > 1 && <small>{p.photos.length}</small>}
+                      </button>
+                    ))}
                   </div>
-                );
-              })}
-              {looseTargets.length > 0 && (
-                <div className="vfeed-bloc">
-                  <span className="vfeed-h">À ranger</span>
-                  <div className="vfeed-grid">
+                ))}
+                {looseTargets.length > 0 && (
+                  <div className="vpost-group">
+                    <span className="vpost-bloc">À ranger</span>
                     {looseTargets.map((p) => (
-                      <button key={p.id} data-drop={`post:${p.id}`} className={`vfeed-cell ${drag?.over === `post:${p.id}` ? "over" : ""}`}
-                        onClick={() => (sel.length ? setCoverDrop({ ids: sel, post: p }) : onOpenPost(p))}>
+                      <button key={p.id} data-drop={`post:${p.id}`} className={`vpost ${drag?.over === `post:${p.id}` ? "over" : ""}`}
+                        onClick={() => { if (sel.length) send(sel, { p, label: nameOf(p) }); else onOpenPost(p); }}>
                         <Photo src={p.photos[0]} thumb />
                       </button>
                     ))}
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
 
           {sections.map((s) => {
