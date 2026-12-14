@@ -819,3 +819,23 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 
 .itin-photo-add { display: grid; place-items: center; align-content: center; gap: 3px; background: none; border: 1px dashed var(--sand); color: var(--sand); cursor: pointer; }
 .itin-photo-add small { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+
+/* Infos du voyage */
+.trip-notes { position: relative; display: grid; gap: 14px; margin: 0 0 16px; padding: 18px 18px 16px; background: var(--card); border-radius: 22px; box-shadow: var(--shadow); cursor: pointer; }
+.trip-note { display: grid; gap: 4px; }
+.trip-note + .trip-note { padding-top: 14px; border-top: 1px solid var(--line); }
+.trip-note-label { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.trip-note p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.trip-note ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.trip-note li { position: relative; padding-left: 14px; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.trip-note li::before { content: ""; position: absolute; left: 2px; top: .6em; width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--accent); }
+.trip-notes-edit { position: absolute; top: 16px; right: 18px; font-size: 12px; color: var(--muted); }
+.trip-notes-add { width: 100%; display: flex; align-items: center; gap: 6px; margin: 0 0 16px; padding: 14px 16px; border: 1px dashed var(--sand); border-radius: 18px; background: none; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; text-align: left; }
+.trip-notes-area { width: 100%; font: 14px/1.5 var(--sans); }
+/* Ordre des rubriques */
+.dsec-order-btn { margin: 22px 0 0; }
+.dsec-order { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 8px; }
+.dsec-order li { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; background: var(--card); border-radius: 16px; }
+.dsec-order .n { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--card); font: 600 12px var(--sans); display: grid; place-items: center; }
+.dsec-order b { flex: 1; font-weight: 500; }
+.dsec-order .icon-btn:disabled { opacity: .25; }

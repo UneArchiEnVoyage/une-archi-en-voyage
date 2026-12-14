@@ -203,6 +203,16 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
   }
 
   const showChips = !embedded || ordered.length > 1 || loose.length > 0;
+  const hasItin = d.kind !== "bretagne" || d.name !== d.department;
+  // Ordre des rubriques : avant le voyage l'itinéraire et le mood board d'abord, après le feed d'abord ; modifiable avec les flèches
+  const [ordering, setOrdering] = useState(false);
+  const saved = (d.day_titles as Record<string, unknown> | null | undefined)?._sections;
+  const order: SectionKey[] = Array.isArray(saved) && SECTION_KEYS.every((k) => saved.includes(k)) ? (saved as SectionKey[])
+    : d.status === "termine" ? ["feed", "trier", "itin", "mood"] : ["itin", "mood", "feed", "trier"];
+  async function saveOrder(next: SectionKey[]) {
+    const { data } = await supabase.from("destinations").select("day_titles").eq("id", d.id).single();
+    await supabase.from("destinations").update({ day_titles: { ...((data?.day_titles as object) ?? {}), _sections: next } }).eq("id", d.id);
+  }
   return (
     <div className={embedded ? "dest-embedded" : "dest-detail"}>
       {embedded ? (
@@ -228,10 +238,12 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         ) : (
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
-        {cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
+        {!hasItin && cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
-        {d.kind !== "bretagne" || d.name !== d.department ? <Itinerary d={d} /> : null}
-
+        {order.map((k) => (
+          <div key={k} className="dsec">
+            {k === "itin" && hasItin && <Itinerary d={d} />}
+            {k === "feed" && <>
         {showChips && <>
         <div className="section-row"><h3>Blocs</h3><span className="muted">{ordered.length}</span></div>
         <div className="chips wrap bloc-tabs">
@@ -267,10 +279,13 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
         )}
         {!current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Créer le premier bloc</button>}
         {!showChips && current && <button className="link-btn" onClick={newBloc}><Icon name="plus" size={16} /> Ajouter un bloc à {d.name}</button>}
-
-        <Vrac destId={d.id} posts={posts} blocs={ordered} onOpenPost={onOpenPost} />
-
-        <MoodBoard destId={d.id} />
+            </>}
+            {k === "trier" && <Vrac destId={d.id} posts={posts} blocs={ordered} onOpenPost={onOpenPost} />}
+            {k === "mood" && <MoodBoard destId={d.id} />}
+          </div>
+        ))}
+        <button className="link-btn dsec-order-btn" onClick={() => setOrdering(true)}><Icon name="move" size={15} /> Changer l'ordre des rubriques</button>
+        {ordering && <SectionOrder order={order} hasItin={hasItin} onSave={saveOrder} onClose={() => setOrdering(false)} />}
 
         <div className="section-row"><h3>Idées</h3><span className="muted">{ideas.length}</span></div>
         {ideas.length === 0 ? <p className="hint">Ajoutez des idées depuis l'onglet Idées.</p> : (
@@ -415,7 +430,39 @@ function DestinationEditor({ value, onClose }: { value: Partial<Destination>; on
 
 
 /** Notes sans les lignes déjà reprises dans leurs propres champs (dates, département). Les notes ne sont pas modifiées. */
-function cleanNotes(notes: string | null): string {
+type SectionKey = "itin" | "feed" | "trier" | "mood";
+const SECTION_KEYS: SectionKey[] = ["itin", "feed", "trier", "mood"];
+const SECTION_LABELS: Record<SectionKey, string> = { itin: "Itinéraire", feed: "Feed (blocs)", trier: "À trier", mood: "Mood board" };
+
+function SectionOrder({ order, hasItin, onSave, onClose }: { order: SectionKey[]; hasItin: boolean; onSave: (o: SectionKey[]) => Promise<void>; onClose: () => void }) {
+  const [o, setO] = useState(order);
+  const shown = o.filter((k) => hasItin || k !== "itin");
+  const mv = (k: SectionKey, dir: -1 | 1) => {
+    const i = o.indexOf(k); let j = i + dir;
+    while (j >= 0 && j < o.length && !shown.includes(o[j])) j += dir;
+    if (j < 0 || j >= o.length) return;
+    const n = [...o]; [n[i], n[j]] = [n[j], n[i]]; setO(n);
+  };
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h2>Ordre des rubriques</h2>
+        <ol className="dsec-order">
+          {shown.map((k, i) => (
+            <li key={k}>
+              <span className="n">{i + 1}</span><b>{SECTION_LABELS[k]}</b>
+              <button className="icon-btn" onClick={() => mv(k, -1)} disabled={i === 0} aria-label="Monter"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg></button>
+              <button className="icon-btn" onClick={() => mv(k, 1)} disabled={i === shown.length - 1} aria-label="Descendre"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></button>
+            </li>
+          ))}
+        </ol>
+        <div className="actions"><button className="btn ghost" onClick={onClose}>Annuler</button><button className="btn primary" onClick={async () => { await onSave(o); onClose(); }}>Enregistrer</button></div>
+      </div>
+    </div>
+  );
+}
+
+export function cleanNotes(notes: string | null): string {
   return (notes ?? "").split("\n").filter((l) => !/^\s*(dates? du voyage|d[ée]partement)\s*:/i.test(l)).join("\n").trim();
 }
 

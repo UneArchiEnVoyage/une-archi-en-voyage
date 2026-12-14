@@ -106,7 +106,8 @@ export function Itinerary({ d }: { d: Destination }) {
   }, [stops, d.name, d.country, load]);
 
   async function saveTitle(v: string) {
-    const next = { ...titles, [String(day)]: v.trim() };
+    const { data } = await supabase.from("destinations").select("day_titles").eq("id", d.id).single();
+    const next = { ...((data?.day_titles as Record<string, string>) ?? titles), [String(day)]: v.trim() };
     if (!v.trim()) delete next[String(day)];
     setTitles(next);
     await supabase.from("destinations").update({ day_titles: next }).eq("id", d.id);
@@ -158,6 +159,8 @@ export function Itinerary({ d }: { d: Destination }) {
   return (
     <section className="itin">
       <div className="section-row"><h3>Itinéraire</h3></div>
+
+      <TripNotes d={d} />
 
       <div className="itin-switch" role="tablist">
         {PLANS.map((p) => { const I = PLAN_ICON[p.id]; return (
@@ -343,5 +346,53 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
         </div>
       </div>
     </div>
+  );
+}
+
+/* ---------- Infos du voyage (notes générales) ---------- */
+const HIDDEN = /^\s*(dates? du voyage|d[ée]partement)\s*:/i;
+
+function TripNotes({ d }: { d: Destination }) {
+  const visible = (d.notes ?? "").split("\n").filter((l) => !HIDDEN.test(l)).join("\n").trim();
+  const [edit, setEdit] = useState<string | null>(null);
+  const paras = visible.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+
+  async function save() {
+    const hidden = (d.notes ?? "").split("\n").filter((l) => HIDDEN.test(l));
+    const text = [hidden.join("\n"), (edit ?? "").trim()].filter(Boolean).join("\n\n");
+    await supabase.from("destinations").update({ notes: text || null }).eq("id", d.id);
+    setEdit(null);
+  }
+
+  return (
+    <>
+      {paras.length ? (
+        <div className="trip-notes" onClick={() => setEdit(visible)}>
+          {paras.map((p, i) => {
+            const m = p.match(/^([^:\n]{2,40}?)\s*:\s*([\s\S]+)$/);
+            const items = (m ? m[2] : p).split(/\s+·\s+|\n/).map((x) => x.trim()).filter(Boolean);
+            return (
+              <div key={i} className="trip-note">
+                <span className="trip-note-label">{m ? m[1] : i === 0 ? "Infos" : "Note"}</span>
+                {items.length > 1 ? <ul>{items.map((x, j) => <li key={j}>{x}</li>)}</ul> : <p>{items[0]}</p>}
+              </div>
+            );
+          })}
+          <span className="trip-notes-edit">Modifier</span>
+        </div>
+      ) : (
+        <button className="trip-notes-add" onClick={() => setEdit("")}><Icon name="plus" size={15} /> Infos du voyage (hôtel, réservations, idées de contenu…)</button>
+      )}
+      {edit !== null && (
+        <div className="modal-backdrop" onClick={() => setEdit(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Infos du voyage</h2>
+            <p className="hint">Un paragraphe par sujet. Commencez par un titre suivi de « : » (ex. « Hôtel : … »), et séparez les éléments d'une liste par « · » ou un retour à la ligne.</p>
+            <textarea className="trip-notes-area" rows={12} value={edit} onChange={(e) => setEdit(e.target.value)} placeholder={"Hôtel : Hobo, Norrmalm, petit-déjeuner inclus\n\nÀ réserver : The Nest · Skansen · croisière"} autoFocus />
+            <div className="actions"><button className="btn ghost" onClick={() => setEdit(null)}>Annuler</button><button className="btn primary" onClick={save}>Enregistrer</button></div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
