@@ -102,7 +102,11 @@ export default function App() {
           <p className="notice error setup-note">Les blocs de 9 ne sont pas encore activés : lancez le fichier « blocs » dans l'éditeur SQL de Supabase, puis rouvrez l'appli.</p>
         )}
         {["feed", "destinations", "calendrier", "idees", "liste"].includes(tab) && (
-          <div className="page-menu"><button className="home-icon menu" onClick={() => setMenu(true)} aria-label="Ouvrir le menu"><span /><span /></button></div>
+          <header className="home-top page-menu">
+            <button className="home-icon menu" onClick={() => setMenu(true)} aria-label="Ouvrir le menu"><span /><span /></button>
+            <button className="home-brand" onClick={() => setTab("accueil")}>Une archi en voyage</button>
+            <button className="home-icon add" onClick={() => setEditing({})} aria-label="Nouveau post"><Icon name="plus" size={18} /></button>
+          </header>
         )}
         {tab === "accueil" && <Home destinations={studio.destinations} posts={studio.posts} blocs={studio.blocs}
           onOpenDest={(id) => { setOpenDest(id); setTab("destinations"); }} onAllDest={() => setTab("destinations")}
