@@ -554,8 +554,41 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
     }
     onChange({ x, y, w, h });
   };
+  // Deux doigts : pincer pour zoomer, écarter ou rapprocher pour agrandir/réduire, glisser pour placer la photo
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number; c: Crop } | null>(null);
+  const span = () => {
+    const [p, q] = [...pts.current.values()];
+    return { d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 };
+  };
+  const pinchMove = () => {
+    const el = box.current, p = pinch.current;
+    if (!el || !p) return;
+    const r = el.getBoundingClientRect(), s = span();
+    const f = p.d / Math.max(s.d, 1);
+    let w = Math.min(1, Math.max(0.08, p.c.w * f)), h = Math.min(1, Math.max(0.08, p.c.h * f));
+    if (ratio) { h = (w * va) / ratio; if (h > 1) { h = 1; w = (h * ratio) / va; } }
+    const cx = p.c.x + p.c.w / 2 + (s.mx - p.mx) / r.width, cy = p.c.y + p.c.h / 2 + (s.my - p.my) / r.height;
+    const x = Math.min(Math.max(0, cx - w / 2), 1 - w), y = Math.min(Math.max(0, cy - h / 2), 1 - h);
+    onChange({ x, y, w, h });
+  };
+  const end = (e: React.PointerEvent) => {
+    pts.current.delete(e.pointerId);
+    if (pts.current.size < 2) pinch.current = null;
+    if (pts.current.size === 0) drag.current = null;
+  };
   return (
-    <div ref={box} className="pe-crop" onPointerMove={move} onPointerUp={() => { drag.current = null; }}>
+    <div ref={box} className="pe-crop"
+      onPointerDownCapture={(e) => {
+        pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.current.size === 2) { onStart(); drag.current = null; pinch.current = { ...span(), c: { ...c } }; }
+      }}
+      onPointerMove={(e) => {
+        if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch.current && pts.current.size === 2) { pinchMove(); return; }
+        move(e);
+      }}
+      onPointerUp={end} onPointerCancel={end}>
       <div className="pe-crop-rect" style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` }} onPointerDown={down("move")}>
         {["tl", "tr", "bl", "br"].map((m) => <i key={m} className={`pe-h ${m}`} onPointerDown={down(m)} />)}
       </div>
