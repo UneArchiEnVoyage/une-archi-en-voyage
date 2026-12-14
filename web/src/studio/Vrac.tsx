@@ -84,7 +84,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
   async function removeSelected() {
     const rows = (items ?? []).filter((i) => sel.includes(i.id));
-    if (!rows.length || !confirm(`Supprimer ${rows.length > 1 ? `ces ${rows.length} photos` : "cette photo"} du vrac ? Les originaux restent dans votre téléphone.`)) return;
+    if (!rows.length || !confirm(`Supprimer ${rows.length > 1 ? `ces ${rows.length} photos` : "cette photo"} de « À trier » ? Les originaux restent dans votre téléphone.`)) return;
     await supabase.from("vrac_photos").delete().in("id", rows.map((r) => r.id));
     for (const r of rows) await deletePhoto(r.ref);
     setItems((x) => (x ?? []).filter((i) => !sel.includes(i.id)));
@@ -102,13 +102,13 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   return (
     <>
       <div className="section-row">
-        <h3>Vrac</h3>
+        <h3>À trier</h3>
         <label className="link-btn mood-add">
           {busy > 0 ? `${busy} en cours…` : <><Icon name="plus" size={16} /> Photos</>}
           <input type="file" accept="image/*" multiple hidden disabled={missing} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
         </label>
       </div>
-      {missing && <p className="hint">Le vrac n'est pas encore activé : lancez le fichier A_LANCER.sql dans Supabase (SQL Editor).</p>}
+      {missing && <p className="hint">« À trier » n'est pas encore activé : lancez le fichier A_LANCER.sql dans Supabase (SQL Editor).</p>}
       {!missing && items && n === 0 && !undo && (
         <p className="hint">Mettez ici d'un coup toutes les photos que vous voulez poster, sans trier. Vous les glisserez ensuite derrière la couverture de chaque post.</p>
       )}
