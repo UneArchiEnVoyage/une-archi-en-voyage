@@ -489,7 +489,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                               className={`vfeed-cell ${drag?.over === key && drag.id !== `P:${p.id}` ? "over" : ""} ${drag?.id === `P:${p.id}` ? "lifted" : ""}`}
                               onClick={() => { if (wasDrag()) return; if (sel.length) setCoverDrop({ ids: sel, post: p }); else onOpenPost(p); }}
                               aria-label={p.slot_label || `Post ${d + 1}`}>
-                              <Photo src={p.photos[0]} />
+                              <Photo src={p.photos[0]} thumb />
                               {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
                             </button>
                           );
@@ -506,7 +506,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                     {looseTargets.map((p) => (
                       <button key={p.id} data-drop={`post:${p.id}`} className={`vfeed-cell ${drag?.over === `post:${p.id}` ? "over" : ""}`}
                         onClick={() => (sel.length ? setCoverDrop({ ids: sel, post: p }) : onOpenPost(p))}>
-                        <Photo src={p.photos[0]} />
+                        <Photo src={p.photos[0]} thumb />
                       </button>
                     ))}
                   </div>
@@ -542,7 +542,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
                         <button key={v.id} data-vid={v.id} data-drop={`photo:${v.id}`}
                           className={`vrac-item ${k >= 0 ? "on" : ""} ${drag && (drag.id === v.id || (sel.includes(drag.id) && k >= 0)) ? "lifted" : ""} ${drag && drag.over === `photo:${v.id}` && drag.id !== v.id ? "over" : ""}`}
                           {...handlers(v.id)} onClick={() => { if (wasDrag()) return; if (selMode) toggle(v.id); else openViewer(v); }}>
-                          <Photo src={v.ref} />
+                          <Photo src={v.ref} thumb />
                           {selMode && <span className={`vtri-check ${k >= 0 ? "on" : ""}`}>{k >= 0 ? k + 1 : ""}</span>}
                         </button>
                       );

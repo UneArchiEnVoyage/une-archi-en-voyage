@@ -557,7 +557,7 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
       <div className="bloc-nine fiche-grid">
         {cells.slice(0, 9).map((p, d) => p ? (
           <button key={p.id} className="nine-cell" onClick={() => onOpenPost(p)}>
-            <Photo src={p.photos[0]} label={p.slot_label || p.title || ""} />
+            <Photo thumb={!!p.photos[0]} src={p.photos[0]} label={p.slot_label || p.title || ""} />
             {p.scheduled_at && <b className="feed-date">{shortDate(p.scheduled_at)}</b>}
           </button>
         ) : (

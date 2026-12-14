@@ -333,7 +333,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
                   <div className="bloc-nine">
                     {layoutBloc(bp).cells.filter((p): p is Post => !!p).map((p) => (
                       <button key={p.id} className="nine-cell" onClick={() => onOpen(p)}>
-                        <Photo src={p.photos[0]} label={p.slot_label || p.title || ""} />
+                        <Photo thumb={!!p.photos[0]} src={p.photos[0]} label={p.slot_label || p.title || ""} />
                       </button>
                     ))}
                   </div>
@@ -388,7 +388,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               <li key={p.id} data-key={p.id} {...pressHandlers(p.id)}
                 className={`upcoming ${picked === p.id ? "picked" : ""} ${drag?.id === p.id ? "dragging" : ""} ${drag?.over === p.id && drag.id !== p.id ? "over" : ""}`}>
                 <button className="feed-tile" onClick={() => { if (justDropped.current || drag) return; if (reorder) tapInReorder(p.id); else onOpen(p); }}>
-                  <Photo src={p.photos[0]} label={p.slot_label || p.title || destName(p.destination_id) || "Post"} />
+                  <Photo thumb={!!p.photos[0]} src={p.photos[0]} label={p.slot_label || p.title || destName(p.destination_id) || "Post"} />
                   {p.photos.length > 1 && <i className="feed-multi" aria-label="Carrousel" />}
                   {mode === "feed" && <b className="feed-date">{p.scheduled_at ? shortDate(p.scheduled_at) : "à dater"}</b>}
                 </button>
@@ -416,7 +416,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
               {shownPublished.map((p) => (
                 <li key={p.id}>
                   <button className="feed-tile" onClick={() => !reorder && onOpen(p)}>
-                    <Photo src={p.photos[0]} label={p.slot_label || p.title || "Post"} />
+                    <Photo thumb={!!p.photos[0]} src={p.photos[0]} label={p.slot_label || p.title || "Post"} />
                   </button>
                 </li>
               ))}

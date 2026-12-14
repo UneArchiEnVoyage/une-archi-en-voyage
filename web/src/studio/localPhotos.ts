@@ -151,6 +151,50 @@ export function usePhoto(ref: string | null | undefined): string | null {
   return src;
 }
 
+/* ───── Miniatures légères (galeries de centaines de photos) ─────
+ * Fabriquées une seule fois sur l'appareil (≈ 400 px), gardées dans le téléphone : affichage rapide et fluide.
+ * Au plus 4 fabrications à la fois pour ne pas ralentir le défilement. */
+const thumbs = new Map<string, string>();
+const thumbWait = new Map<string, Promise<string | null>>();
+let running = 0;
+const queue: (() => void)[] = [];
+const slot = () => new Promise<void>((res) => { if (running < 4) { running++; res(); } else queue.push(() => { running++; res(); }); });
+const release = () => { running--; queue.shift()?.(); };
+function thumbOf(ref: string): Promise<string | null> {
+  const hit = thumbs.get(ref); if (hit) return Promise.resolve(hit);
+  const w = thumbWait.get(ref); if (w) return w;
+  const job = (async () => {
+    const k = keyOf(ref) + ":t";
+    const cached = await idbGet(k);
+    if (cached) { const u = URL.createObjectURL(cached); thumbs.set(ref, u); return u; }
+    await slot();
+    try {
+      let src: Blob | undefined = (await idbGet(keyOf(ref) + ":p")) ?? (await idbGet(keyOf(ref)));
+      if (!src && isCloud(ref)) { const url = await signedUrl(ref); src = url ? await fetch(url).then((r) => (r.ok ? r.blob() : undefined)).catch(() => undefined) : undefined; }
+      if (!src) return null;
+      const small = await shrink(src, 400, 0.8).catch(() => null);
+      const out = small ?? src;
+      if (small) await idbPut(k, small);
+      const u = URL.createObjectURL(out); thumbs.set(ref, u); return u;
+    } finally { release(); thumbWait.delete(ref); }
+  })().catch(() => null);
+  thumbWait.set(ref, job);
+  return job;
+}
+export function usePhotoThumb(ref: string | null | undefined, visible: boolean): string | null {
+  const [src, setSrc] = useState<string | null>(() => (ref && ref.startsWith("http") ? ref : thumbs.get(ref ?? "") ?? null));
+  useEffect(() => {
+    if (!ref) return setSrc(null);
+    if (ref.startsWith("http")) return setSrc(ref);
+    const hit = thumbs.get(ref); if (hit) return setSrc(hit);
+    if (!visible) return;
+    let alive = true;
+    thumbOf(ref).then((u) => { if (alive) setSrc(u); });
+    return () => { alive = false; };
+  }, [ref, visible]);
+  return src;
+}
+
 /** Photo en pleine qualité (plein écran, zoom) : l'original de l'appareil, sinon la version en ligne. */
 export function usePhotoFull(ref: string | null | undefined, enabled = true): string | null {
   const preview = usePhoto(ref);

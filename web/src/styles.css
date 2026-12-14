@@ -1194,3 +1194,4 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vfeed-cell.over { box-shadow: 0 0 0 2.5px var(--accent); transform: scale(1.12); z-index: 2; }
 .vfeed-cell.lifted { opacity: .3; }
 .vfeed-cell .feed-multi { position: absolute; top: 3px; right: 3px; transform: scale(.7); }
+.photo-wait { position: absolute; inset: 0; background: #EFE3DC; }
