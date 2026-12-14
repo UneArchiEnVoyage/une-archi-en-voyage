@@ -55,7 +55,8 @@ export function useLongPressDrag(onDrop: (id: string, target: string) => void, e
       setTimeout(() => { dropped.current = false; }, 400);
       // Appui long sans déplacement du doigt : c'est une « sélection au doigt », pas un glisser
       const bouge = d ? Math.hypot(px - d.x, py - d.y) > 8 : true;
-      if (d && !d.over && !bouge) { holdRef.current?.(d.id); return; }
+      // (la photo elle-même est une zone de dépôt : la survoler sans bouger ne compte pas comme un dépôt)
+      if (d && !bouge && (!d.over || d.over === `photo:${d.id}`)) { holdRef.current?.(d.id); return; }
       if (d?.over) dropRef.current(d.id, d.over);
     };
     const block = (e: TouchEvent) => e.preventDefault();

@@ -1169,6 +1169,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .tri-texte { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line, #d8cfc4); border-radius: 8px; margin: 8px 0 12px; }
 .tri-choix { display: grid; gap: 8px; margin-top: 10px; }
 /* Barre d'action en haut (sélection), boutons icônes : la photo reste visible */
+.vrac-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .vrac-bar.vrac-bar-top { position: sticky; top: 0; bottom: auto; z-index: 6; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 0 0 8px; padding: 6px 10px; }
 .tri-ico { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line, #d8cfc4); background: var(--card); color: inherit; display: inline-grid; place-items: center; font-size: 15px; padding: 0; flex: none; }
 .tri-ico .tri-dot { position: static; border: none; box-shadow: none; width: 14px; height: 14px; }
