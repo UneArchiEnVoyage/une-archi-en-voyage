@@ -42,6 +42,16 @@ Le connecteur (`supabase/functions/bcp/`) est **générique et auto-découvrant*
 - L'appli écoute tous les changements (`useStudio` → évènement `studio-change`). Un nouvel écran qui charge une table
   doit appeler `useTableChange(["sa_table"], load)` pour se mettre à jour quand ChatGPT ou un autre appareil la modifie.
 
+## 3 bis. Hors connexion
+
+- Toutes les requêtes passent par `web/src/offline.ts` (fetch du client Supabase) : copie locale automatique, lectures
+  hors ligne, modifications en file d'attente renvoyées sans doublon (identifiant créé sur l'appareil). Une nouvelle table
+  en profite sans rien faire, **si elle a une colonne `id`** ; sinon l'ajouter à `NO_ID` dans `offline.ts`.
+- Une nouvelle rubrique qui contient des photos ou des documents doit être ajoutée à « Télécharger ce voyage »
+  (`studio/OfflineTrip.tsx`) pour être disponible sans réseau.
+- Les documents privés (billets, PDF) se rangent dans un champ `documents` (liste `{ref, name, type}`) :
+  seuls leurs noms sont transmis à ChatGPT.
+
 ## 4. Protection des données
 
 - Le connecteur filtre toujours sur le compte de la clé (`user_id`). Ne jamais écrire de requête sans ce filtre.
