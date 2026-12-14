@@ -6,6 +6,7 @@ import { useTableChange } from "./useStudio";
 import { Icon } from "../components/Icon";
 import { STYLE, warmStyle } from "../components/MapView";
 import { savePhoto } from "./localPhotos";
+import { useLongPressDrag } from "./useLongPressDrag";
 import { Photo } from "./Photo";
 import type { Destination } from "./model";
 
@@ -14,7 +15,14 @@ export interface Stop {
   id: string; destination_id: string; plan: Plan; day: number; position: number;
   time: string | null; title: string; note: string | null; shot: string | null; address: string | null;
   lat: number | null; lng: number | null; photo: string | null; done: boolean; source_id: string | null;
+  photos?: string[] | null; category?: string | null; duration?: string | null; price?: number | null; currency?: string | null;
+  opening_hours?: string | null; website?: string | null; booking_url?: string | null; booking_status?: string | null;
+  travel?: string | null; reservation_id?: string | null;
 }
+
+export const STOP_CATEGORIES = ["Musée", "Monument", "Architecture", "Balade", "Point de vue", "Café", "Restaurant", "Bar", "Shopping", "Marché", "Spa et détente", "Spectacle", "Transport", "Hébergement"];
+export const BOOKING: Record<string, string> = { a_reserver: "À réserver", reservee: "Réservé", annulee: "Annulé", inutile: "Sans réservation" };
+const fmtPrice = (p?: number | null, c?: string | null) => (p == null ? "" : `${String(p).replace(".", ",")} ${c && c !== "EUR" ? c : "€"}`);
 
 const PLANS: { id: Plan; label: string }[] = [
   { id: "beau", label: "Beau temps" },
@@ -57,6 +65,7 @@ export function Itinerary({ d }: { d: Destination }) {
   const [plan, setPlan] = useState<Plan>("beau");
   const [day, setDay] = useState(1);
   const [editing, setEditing] = useState<Partial<Stop> | null>(null);
+  const [viewing, setViewing] = useState<Stop | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>(d.day_titles ?? {});
   const [active, setActive] = useState<string | null>(null);
 
@@ -164,6 +173,32 @@ export function Itinerary({ d }: { d: Destination }) {
     load();
   }
 
+  // Glisser-déposer : appui long sur une étape, puis lâcher sur un jour (en fin de journée) ou sur une autre étape (juste avant)
+  async function dropOn(id: string, target: string) {
+    const s = (stops ?? []).find((x) => x.id === id);
+    if (!s) return;
+    if (target.startsWith("day:")) {
+      const nd = Number(target.slice(4));
+      if (nd === s.day) return;
+      const last = (stops ?? []).filter((x) => x.plan === s.plan && x.day === nd).reduce((m, x) => Math.max(m, x.position), 0);
+      setStops((x) => (x ?? []).map((y) => (y.id === id ? { ...y, day: nd, position: last + 1 } : y)));
+      await supabase.from("itinerary_stops").update({ day: nd, position: last + 1 }).eq("id", id);
+    } else if (target.startsWith("stop:")) {
+      const before = (stops ?? []).find((x) => x.id === target.slice(5));
+      if (!before || before.id === id) return;
+      const dayList = (stops ?? []).filter((x) => x.plan === before.plan && x.day === before.day && x.id !== id).sort((a, b) => a.position - b.position);
+      dayList.splice(dayList.findIndex((x) => x.id === before.id), 0, { ...s, day: before.day, plan: before.plan });
+      setStops((x) => (x ?? []).map((y) => { const i = dayList.findIndex((z) => z.id === y.id); return i >= 0 ? { ...y, day: before.day, plan: before.plan, position: i + 1 } : y; }));
+      for (let i = 0; i < dayList.length; i++) {
+        const z = dayList[i];
+        if (z.id === id) await supabase.from("itinerary_stops").update({ day: before.day, plan: before.plan, position: i + 1 }).eq("id", id);
+        else if (z.position !== i + 1) await supabase.from("itinerary_stops").update({ position: i + 1 }).eq("id", z.id);
+      }
+    }
+  }
+  const { drag, handlers, wasDrag } = useLongPressDrag((id, t) => { dropOn(id, t); });
+  const dragged = drag ? (stops ?? []).find((x) => x.id === drag.id) : null;
+
   if (missing) return (
     <>
       <div className="section-row"><h3>Itinéraire</h3></div>
@@ -187,7 +222,7 @@ export function Itinerary({ d }: { d: Destination }) {
 
       <div className="itin-days">
         {Array.from({ length: nDays }, (_, i) => i + 1).map((n) => { const l = dayLabel(d, n); const c = count(plan, n); return (
-          <button key={n} className={day === n ? "on" : ""} onClick={() => setDay(n)}>
+          <button key={n} data-drop={`day:${n}`} className={`${day === n ? "on" : ""} ${drag?.over === `day:${n}` ? "over" : ""}`} onClick={() => setDay(n)}>
             <small>{d.start_date ? l.sub : "Jour"}</small><b>{d.start_date ? l.top.split(" ")[1] : n}</b><small>{d.start_date ? l.top.split(" ")[0] : ""}</small>
             {c > 0 && <i />}
           </button>
@@ -210,12 +245,19 @@ export function Itinerary({ d }: { d: Destination }) {
         ) : (
           <ol className="itin-list">
             {list.map((s, i) => (
-              <li key={s.id} id={`stop-${s.id}`} className={`${s.done ? "done" : ""} ${active === s.id ? "active" : ""}`}>
+              <li key={s.id} id={`stop-${s.id}`} data-drop={`stop:${s.id}`} className={`${s.done ? "done" : ""} ${active === s.id ? "active" : ""} ${drag?.id === s.id ? "lifted" : ""} ${drag && drag.over === `stop:${s.id}` && drag.id !== s.id ? "over" : ""}`}>
                 <span className="itin-num">{i + 1}</span>
-                <div className="itin-body" onClick={() => setEditing(s)}>
+                <div className="itin-body" {...handlers(s.id)} onClick={() => { if (!wasDrag()) setViewing(s); }}>
                   <div className="itin-text">
-                    {s.time && <span className="itin-time">{s.time}</span>}
+                    {(s.time || s.duration) && <span className="itin-time">{[s.time, s.duration && `${s.duration}`].filter(Boolean).join(" · ")}</span>}
                     <b>{s.title}</b>
+                    {(s.category || s.price != null || (s.booking_status && s.booking_status !== "inutile")) && (
+                      <span className="itin-meta">
+                        {s.category && <i>{s.category}</i>}
+                        {s.price != null && <i>{fmtPrice(s.price, s.currency)} / pers.</i>}
+                        {s.booking_status && s.booking_status !== "inutile" && <i className={`bk bk-${s.booking_status}`}>{BOOKING[s.booking_status]}</i>}
+                      </span>
+                    )}
                     {s.note && <p>{s.note}</p>}
                     {s.shot && <p className="itin-shot"><Camera /> {s.shot}</p>}
                     {s.address && <small className="itin-addr">{s.address}</small>}
@@ -232,6 +274,7 @@ export function Itinerary({ d }: { d: Destination }) {
                   {plan !== "reel" && <button className={s.done ? "on" : ""} onClick={() => markDone(s)}><Icon name="check" size={14} /> {s.done ? "Fait" : "J'y suis allée"}</button>}
                   {plan !== "reel" && !s.done && day < nDays && <button className="itin-later" onClick={() => postpone(s)}>Demain →</button>}
                 </div>
+                {s.travel && i < list.length - 1 && <p className="itin-travel">↓ {s.travel}</p>}
               </li>
             ))}
           </ol>
@@ -240,7 +283,12 @@ export function Itinerary({ d }: { d: Destination }) {
           <div className="itin-undo"><span>« {undoMove.s.title} » reporté à {d.start_date ? undoMove.label : `jour ${day + 1}`}</span><button onClick={cancelPostpone}>Annuler</button></div>
         )}
         <button className="itin-add" onClick={() => setEditing({ plan, day })}><Icon name="plus" size={16} /> Ajouter une étape</button>
+        {list.length > 1 && <p className="itin-tip">Appui long sur une étape pour la glisser à une autre place ou sur un autre jour.</p>}
       </div>
+
+      {dragged && drag && <div className="itin-ghost" style={{ left: drag.x, top: drag.y }}>{dragged.title}</div>}
+      {viewing && <StopSheet d={d} s={(stops ?? []).find((x) => x.id === viewing.id) ?? viewing} nDays={nDays}
+        onEdit={() => { setEditing(viewing); setViewing(null); }} onClose={() => setViewing(null)} onChanged={load} />}
 
       {editing && <StopEditor d={d} stop={editing} siblings={list} nDays={nDays}
         onMove={editing.id ? (dir) => { const s = (stops ?? []).find((x) => x.id === editing.id); if (s) move(s, dir); } : undefined}
@@ -298,6 +346,69 @@ function DayMap({ stops, active, onPick }: { stops: Stop[]; active: string | nul
   return <div className={`itin-map ${pts.length ? "" : "empty"}`}><div ref={box} className="itin-map-box" />{!pts.length && <span className="itin-map-hint">Les étapes apparaîtront ici</span>}</div>;
 }
 
+/** Fiche d'une étape : toutes les infos à l'ouverture, puis Modifier, Dupliquer, Supprimer. */
+function StopSheet({ d, s, nDays, onEdit, onClose, onChanged }: { d: Destination; s: Stop; nDays: number; onEdit: () => void; onClose: () => void; onChanged: () => void }) {
+  const [idx, setIdx] = useState(0);
+  const [dup, setDup] = useState<{ plan: Plan; day: number } | null>(null);
+  const pics = [s.photo, ...(s.photos ?? [])].filter(Boolean) as string[];
+  const rows: [string, string | null | undefined][] = [
+    ["Heure", s.time], ["Durée", s.duration], ["Catégorie", s.category],
+    ["Tarif", s.price != null ? `${fmtPrice(s.price, s.currency)} par personne` : null],
+    ["Horaires d'ouverture", s.opening_hours], ["Réservation", s.booking_status ? BOOKING[s.booking_status] : null],
+    ["Adresse", s.address], ["Note", s.note], ["Trajet vers l'étape suivante", s.travel],
+  ];
+  async function duplicate() {
+    if (!dup) return;
+    const { data: last } = await supabase.from("itinerary_stops").select("position").eq("destination_id", d.id).eq("plan", dup.plan).eq("day", dup.day).order("position", { ascending: false }).limit(1);
+    const { id: _i, done: _d, source_id: _s, position: _p, ...rest } = s;
+    await supabase.from("itinerary_stops").insert({ ...rest, plan: dup.plan, day: dup.day, position: (last?.[0]?.position ?? 0) + 1, done: false });
+    setDup(null); onChanged(); onClose();
+  }
+  async function remove() {
+    if (!confirm(`Supprimer « ${s.title} » ?`)) return;
+    await supabase.from("itinerary_stops").delete().eq("id", s.id);
+    if (s.source_id) await supabase.from("itinerary_stops").update({ done: false }).eq("id", s.source_id);
+    onChanged(); onClose();
+  }
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal mb-sheet" onClick={(e) => e.stopPropagation()}>
+        {pics.length > 0 && (
+          <div className="mb-pics">
+            <div className="mb-pic stop-pic"><Photo src={pics[Math.min(idx, pics.length - 1)]} /></div>
+            {pics.length > 1 && <div className="mb-dots">{pics.map((_, i) => <button key={i} className={i === idx ? "on" : ""} onClick={() => setIdx(i)} aria-label={`Photo ${i + 1}`} />)}</div>}
+          </div>
+        )}
+        <div className="mb-head">
+          <p className="mb-eb">Jour {s.day} · {PLANS.find((p) => p.id === s.plan)?.label}</p>
+          <h2>{s.title}</h2>
+        </div>
+        {s.shot && <p className="itin-shot sheet-shot"><Camera /> {s.shot}</p>}
+        <dl className="mb-info">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <div className="sheet-links">
+          <a className="btn ghost small" href={mapsUrl(s, d)} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> Maps</a>
+          {s.website && <a className="btn ghost small" href={s.website} target="_blank" rel="noreferrer"><Icon name="external" size={14} /> Site officiel</a>}
+          {s.booking_url && <a className="btn ghost small" href={s.booking_url} target="_blank" rel="noreferrer"><Icon name="calendar" size={14} /> Réserver</a>}
+        </div>
+        {dup ? (
+          <div className="dup-box">
+            <span>Dupliquer dans</span>
+            <select value={dup.plan} onChange={(e) => setDup({ ...dup, plan: e.target.value as Plan })}>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+            <select value={dup.day} onChange={(e) => setDup({ ...dup, day: Number(e.target.value) })}>{Array.from({ length: nDays }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Jour {n}{d.start_date ? ` · ${dayLabel(d, n).top}` : ""}</option>)}</select>
+            <button className="btn primary small" onClick={duplicate}>OK</button>
+          </div>
+        ) : null}
+        <div className="actions">
+          <button className="link-btn danger-link" onClick={remove}><Icon name="trash" size={15} /> Supprimer</button>
+          <span className="grow" />
+          <button className="btn ghost" onClick={() => setDup(dup ? null : { plan: s.plan === "beau" ? "pluie" : "beau", day: s.day })}>Dupliquer</button>
+          <button className="btn primary" onClick={onEdit}>Modifier</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
   d: Destination; stop: Partial<Stop>; siblings: Stop[]; nDays: number; onMove?: (dir: -1 | 1) => void; onClose: (changed: boolean) => void;
 }) {
@@ -311,6 +422,10 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
     const row: Partial<Stop> = {
       title: s.title.trim(), time: s.time?.trim() || null, note: s.note?.trim() || null, shot: s.shot?.trim() || null,
       address: s.address?.trim() || null, photo: s.photo ?? null, day: s.day ?? 1, plan: s.plan ?? "beau",
+      photos: s.photos ?? [], category: s.category?.trim() || null, duration: s.duration?.trim() || null,
+      price: s.price === null || s.price === undefined || String(s.price).trim() === "" ? null : Number(String(s.price).replace(",", ".")),
+      currency: (s.currency || "EUR").toUpperCase(), opening_hours: s.opening_hours?.trim() || null, website: s.website?.trim() || null,
+      booking_url: s.booking_url?.trim() || null, booking_status: s.booking_status || null, travel: s.travel?.trim() || null,
     };
     // Lieu modifié : on recalcule sa position sur la carte
     if (!stop.id || row.address !== (stop.address ?? null) || row.title !== stop.title) {
@@ -350,7 +465,42 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
         <label className="field"><span>Adresse (facultatif, pour la carte)</span><input value={s.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Stortorget, Stockholm" /></label>
         <label className="field"><span>Note</span><textarea rows={2} value={s.note ?? ""} onChange={(e) => set({ note: e.target.value })} placeholder="Marché de Noël, déjeuner suédois…" /></label>
         <label className="field"><span>Idée de prise de vue</span><textarea rows={2} value={s.shot ?? ""} onChange={(e) => set({ shot: e.target.value })} placeholder="Façades colorées depuis le coin de la place, lumière du matin" /></label>
-        <div className="field"><span>Photo</span>
+        <details className="itin-more" open={!!(stop.category || stop.price != null || stop.website || stop.booking_url || stop.opening_hours)}>
+          <summary>Infos pratiques</summary>
+          <div className="itin-form-row">
+            <label className="field"><span>Catégorie</span>
+              <input list="stop-cats" value={s.category ?? ""} onChange={(e) => set({ category: e.target.value })} placeholder="Musée" />
+              <datalist id="stop-cats">{STOP_CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
+            </label>
+            <label className="field"><span>Durée</span><input value={s.duration ?? ""} onChange={(e) => set({ duration: e.target.value })} placeholder="1h30" /></label>
+          </div>
+          <div className="itin-form-row">
+            <label className="field"><span>Tarif par personne</span><input inputMode="decimal" value={s.price ?? ""} onChange={(e) => set({ price: e.target.value as unknown as number })} placeholder="190" /></label>
+            <label className="field"><span>Devise</span><input value={s.currency ?? "EUR"} onChange={(e) => set({ currency: e.target.value })} placeholder="SEK" maxLength={3} /></label>
+          </div>
+          <label className="field"><span>Horaires d'ouverture</span><input value={s.opening_hours ?? ""} onChange={(e) => set({ opening_hours: e.target.value })} placeholder="10h–17h, fermé le lundi" /></label>
+          <label className="field"><span>Site officiel</span><input type="url" value={s.website ?? ""} onChange={(e) => set({ website: e.target.value })} placeholder="https://…" /></label>
+          <label className="field"><span>Lien de réservation</span><input type="url" value={s.booking_url ?? ""} onChange={(e) => set({ booking_url: e.target.value })} placeholder="https://…" /></label>
+          <label className="field"><span>Réservation</span>
+            <select value={s.booking_status ?? ""} onChange={(e) => set({ booking_status: e.target.value || null })}>
+              <option value="">Non précisé</option>{Object.entries(BOOKING).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Trajet vers l'étape suivante</span><input value={s.travel ?? ""} onChange={(e) => set({ travel: e.target.value })} placeholder="10 min à pied, 2 arrêts de métro…" /></label>
+        </details>
+        <div className="field"><span>Photos</span>
+          <div className="itin-photo-pick itin-photos">
+            {(s.photos ?? []).map((r, i) => (
+              <span key={r + i} className="itin-photo"><Photo src={r} /><button className="itin-photo-x" onClick={() => set({ photos: (s.photos ?? []).filter((_, j) => j !== i) })} aria-label="Retirer">×</button></span>
+            ))}
+            <label className="btn ghost small">Ajouter des photos<input type="file" accept="image/*" multiple hidden onChange={async (e) => {
+              const fs = Array.from(e.target.files ?? []); const refs: string[] = [];
+              for (const f of fs) { try { refs.push(await savePhoto(f)); } catch { /* ignorée */ } }
+              setS((x) => ({ ...x, photos: [...(x.photos ?? []), ...refs] }));
+            }} /></label>
+          </div>
+        </div>
+        <div className="field"><span>Photo principale</span>
           <div className="itin-photo-pick">
             {s.photo && <span className="itin-photo"><Photo src={s.photo} /></span>}
             <label className="btn ghost small">{s.photo ? "Changer" : "Ajouter une photo"}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ photo: await savePhoto(f) }); }} /></label>

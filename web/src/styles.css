@@ -881,3 +881,29 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .cat-list li { display: flex; align-items: center; gap: 8px; }
 .cat-list input { flex: 1; }
 .cat-list .bloc-arrows button { width: 32px; height: 32px; font-size: 15px; }
+
+/* Programme enrichi */
+.itin-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.itin-meta i { font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--paper); color: var(--muted); }
+.itin-meta .bk-a_reserver { background: #F6E3E1; color: var(--danger); }
+.itin-meta .bk-reservee { background: #E9EFE6; color: #4f6b45; }
+.itin-meta .bk-annulee { text-decoration: line-through; }
+.itin-travel { grid-column: 2; margin: 10px 0 -4px; font-size: 12px; font-style: italic; color: var(--muted); }
+.itin-list li.lifted { opacity: .35; }
+.itin-list li.over::before { content: ""; position: absolute; left: 40px; right: 0; top: -2px; height: 2px; background: var(--accent); border-radius: 2px; }
+.itin-days button.over { outline: 2px solid var(--accent); outline-offset: 2px; }
+.itin-body { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.itin-ghost { position: fixed; z-index: 80; transform: translate(-50%, -130%); padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--card); font: italic 500 16px var(--serif); box-shadow: 0 10px 26px rgba(63,17,22,.35); pointer-events: none; white-space: nowrap; }
+.itin-tip { margin: 10px 4px 2px; font-size: 11.5px; color: var(--muted); text-align: center; }
+.itin-more { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; }
+.itin-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
+.itin-photos { flex-wrap: wrap; }
+.itin-photos .itin-photo { position: relative; width: 60px; height: 74px; }
+.itin-photo-x { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(255,251,248,.9); color: var(--ink); font-size: 14px; line-height: 1; cursor: pointer; padding: 0; }
+.stop-pic { aspect-ratio: 4 / 3; }
+.sheet-shot { margin: 0; font-size: 14px; }
+.sheet-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.dup-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; background: var(--card); border-radius: 14px; font-size: 13px; }
+.dup-box select { flex: 1; min-width: 110px; }
+.itin-actions { flex-wrap: wrap; }
+.itin-actions a, .itin-actions button { white-space: nowrap; padding: 0 10px; }
