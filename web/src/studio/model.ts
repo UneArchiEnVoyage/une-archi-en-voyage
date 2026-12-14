@@ -16,6 +16,8 @@ export interface Destination {
   end_date: string | null;
   hemisphere: "nord" | "sud" | null;
   day_titles?: Record<string, string> | null;
+  travelers?: number | null;
+  rates?: Record<string, number> | null;
 }
 
 export interface Bloc {
