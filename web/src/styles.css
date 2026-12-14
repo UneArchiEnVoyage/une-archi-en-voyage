@@ -1091,3 +1091,14 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-formats button { height: 40px; border-radius: 12px; border: 1px solid #4a3034; background: none; color: #e8d9d3; font: 500 13px var(--sans); cursor: pointer; }
 .pe-formats button.on { background: #F7EFEA; color: #3F1116; }
 .pe-reset { justify-self: center; color: #D9C3BB; font-size: 12px; }
+/* À trier : albums de pré-tri et ordre à la main */
+.vrac-albums { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 10px; scrollbar-width: none; }
+.vrac-albums::-webkit-scrollbar { display: none; }
+.vrac-albums button { flex: none; height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 500 12.5px var(--sans); white-space: nowrap; cursor: pointer; }
+.vrac-albums button small { color: var(--muted); margin-left: 2px; }
+.vrac-albums button.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.vrac-albums button.on small { color: #D9C3BB; }
+.vrac-albums.armed button:not(.on) { border-style: dashed; border-color: var(--sand); }
+.vrac-albums button.over { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vrac-item.over { box-shadow: -4px 0 0 var(--accent); }
+.vrac-help { min-height: 2.9em; }

@@ -9,7 +9,7 @@ import { layoutBloc } from "./Feed";
 import { useLongPressDrag } from "./useLongPressDrag";
 import type { Bloc, Post } from "./model";
 
-type V = { id: string; ref: string };
+type V = { id: string; ref: string; bloc_id?: string | null; position?: number | null; created_at?: string };
 type Target = { p: Post; label: string };
 
 /**
@@ -28,12 +28,42 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   const [zoom, setZoom] = useState<V | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from("vrac_photos").select("id,ref").eq("destination_id", destId).order("created_at", { ascending: true });
+    let r = await supabase.from("vrac_photos").select("id,ref,bloc_id,position,created_at").eq("destination_id", destId).order("created_at", { ascending: true });
+    if (r.error) r = await supabase.from("vrac_photos").select("id,ref").eq("destination_id", destId).order("created_at", { ascending: true }) as typeof r;
+    const { data, error } = r;
     setMissing(Boolean(error));
     setItems((data as V[]) ?? []);
   }, [destId]);
   useTableChange(["vrac_photos"], load);
   useEffect(() => { load(); setSel([]); setUndo(null); }, [load]);
+
+  // Albums de pré-tri : un par bloc (Bloc 1 Jour, Bloc 2 Nuit…) + « Non classées »
+  const [album, setAlbum] = useState<string>("all");
+  const orderedBlocs = useMemo(() => [...blocs].sort((a, b) => a.created_at.localeCompare(b.created_at)), [blocs]);
+  const sorted = useMemo(() => [...(items ?? [])].sort((a, b) => (a.position ?? 1e15) - (b.position ?? 1e15) || String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""))), [items]);
+  const inAlbum = (v: V, al: string) => al === "all" || (al === "none" ? !v.bloc_id || !blocs.some((b) => b.id === v.bloc_id) : v.bloc_id === al);
+  const shown = sorted.filter((v) => inAlbum(v, album));
+  const count = (al: string) => sorted.filter((v) => inAlbum(v, al)).length;
+
+  async function moveToAlbum(ids: string[], blocId: string | null) {
+    setItems((x) => (x ?? []).map((i) => (ids.includes(i.id) ? { ...i, bloc_id: blocId } : i)));
+    await supabase.from("vrac_photos").update({ bloc_id: blocId }).in("id", ids);
+    setSel([]);
+  }
+  // Ordre à la main : les photos glissées se placent juste avant la photo visée
+  async function reorder(ids: string[], beforeId: string) {
+    if (ids.includes(beforeId)) return;
+    const rest = sorted.filter((v) => !ids.includes(v.id));
+    const moving = ids.map((id) => sorted.find((v) => v.id === id)).filter((x): x is V => !!x);
+    const at = rest.findIndex((v) => v.id === beforeId);
+    if (at < 0) return;
+    const target = rest[at];
+    rest.splice(at, 0, ...moving.map((m) => (album !== "all" && album !== "none" ? { ...m, bloc_id: album } : album === "none" ? m : { ...m, bloc_id: target.bloc_id ?? m.bloc_id })));
+    const next = rest.map((v, i) => ({ ...v, position: i + 1 }));
+    setItems(next);
+    const changed = next.filter((v) => { const o = sorted.find((x) => x.id === v.id); return !o || o.position !== v.position || o.bloc_id !== v.bloc_id; });
+    for (const v of changed) await supabase.from("vrac_photos").update({ position: v.position, bloc_id: v.bloc_id ?? null }).eq("id", v.id);
+  }
 
   // Posts du feed de la destination, dans l'ordre des blocs (n°1 → n°9), puis ceux « à ranger »
   const targets = useMemo<Target[]>(() => {
@@ -41,12 +71,13 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     const live = posts.filter((p) => p.status !== "publie");
     const ordered = [...blocs].sort((a, b) => a.created_at.localeCompare(b.created_at));
     ordered.forEach((b, i) => {
+      if (album !== "all" && album !== "none" && b.id !== album) return;
       const { cells, num } = layoutBloc(live.filter((p) => p.bloc_id === b.id));
       [...cells].reverse().forEach((p) => { if (p) out.push({ p, label: `Bloc ${i + 1} · n°${num.get(p.id) || "–"}` }); });
     });
-    live.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)).forEach((p) => out.push({ p, label: "À ranger" }));
+    if (album === "all" || album === "none") live.filter((p) => !p.bloc_id || !blocs.some((b) => b.id === p.bloc_id)).forEach((p) => out.push({ p, label: "À ranger" }));
     return out;
-  }, [posts, blocs]);
+  }, [posts, blocs, album]);
 
   async function add(files: FileList | null) {
     if (!files?.length) return;
@@ -95,8 +126,11 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   }
 
   const { drag, handlers, wasDrag } = useLongPressDrag((id, target) => {
+    const ids = sel.includes(id) ? sorted.filter((v) => sel.includes(v.id)).map((v) => v.id) : [id];
+    if (target.startsWith("album:")) { const a = target.slice(6); moveToAlbum(ids, a === "none" ? null : a); return; }
+    if (target.startsWith("photo:")) { reorder(ids, target.slice(6)); return; }
     const t = targets.find((x) => x.p.id === target);
-    if (t) send(sel.includes(id) ? sel : [id], t);
+    if (t) send(ids, t);
   });
   const [newCar, setNewCar] = useState(false);
   // Pour chaque bloc : la première case libre (le prochain post à publier)
@@ -135,6 +169,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const dragItem = drag ? (items ?? []).find((i) => i.id === drag.id) : null;
   const n = items?.length ?? 0;
+  const albumName = (b: Bloc, i: number) => { const nm = b.name.replace(/\bbloc\s*0*\d+\b/i, "").replace(/\s{2,}/g, " ").trim(); return nm ? `Bloc ${i + 1} · ${nm}` : `Bloc ${i + 1}`; };
 
   return (
     <>
@@ -153,12 +188,20 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
       {!missing && (n > 0 || undo) && (
         <div className="vrac">
           <div className={`vrac-posts ${sel.length || drag ? "armed" : ""}`}>
+            <div className={`vrac-albums ${sel.length || drag ? "armed" : ""}`}>
+            {[{ id: "all", label: "Toutes" }, ...orderedBlocs.map((b, i) => ({ id: b.id, label: albumName(b, i) })), { id: "none", label: "Non classées" }].map((a) => (
+              <button key={a.id} data-drop={a.id === "all" ? undefined : `album:${a.id}`} className={`${album === a.id ? "on" : ""} ${drag?.over === `album:${a.id}` ? "over" : ""}`}
+                onClick={() => (sel.length && a.id !== "all" ? moveToAlbum(sel, a.id === "none" ? null : a.id) : setAlbum(a.id))}>
+                {a.label} <small>{count(a.id)}</small>
+              </button>
+            ))}
+          </div>
             <p className="vrac-help">
               {targets.length === 0 ? "Créez d'abord les posts de votre feed dans le bloc, puis glissez les photos derrière."
-                : sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} : touchez le post où ${sel.length > 1 ? "les" : "la"} mettre`
-                : drag ? "Lâchez sur un post" : `${n} à trier · touchez des photos, ou appui long et glissez sur un post`}
+                : sel.length ? `${sel.length} photo${sel.length > 1 ? "s" : ""} : touchez un album ou un post pour ${sel.length > 1 ? "les" : "la"} y mettre`
+                : drag ? "Lâchez sur un album, un post, ou entre deux photos" : `${shown.length} photo${shown.length > 1 ? "s" : ""} · appui long pour glisser vers un album, un post, ou pour changer l'ordre`}
             </p>
-            {!sel.length && !drag && n > 1 && <button className="link-btn vrac-all" onClick={() => setSel((items ?? []).map((i) => i.id))}>Tout sélectionner</button>}
+            <button className="link-btn vrac-all" style={{ visibility: !sel.length && !drag && shown.length > 1 ? "visible" : "hidden" }} onClick={() => setSel(shown.map((i) => i.id))}>Tout sélectionner</button>
             <div className="vrac-strip">
               {targets.map((t) => (
                 <button key={t.p.id} data-drop={t.p.id} className={`vrac-post ${drag?.over === t.p.id ? "over" : ""}`}
@@ -178,12 +221,13 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
             </div>
           )}
 
-          {n > 0 && (
+          {n > 0 && shown.length === 0 && <p className="itin-empty">Album vide : glissez-y des photos (appui long), ou sélectionnez-en puis touchez l'album.</p>}
+          {shown.length > 0 && (
             <div className="vrac-grid">
-              {(items ?? []).map((v) => {
+              {shown.map((v) => {
                 const k = sel.indexOf(v.id);
                 return (
-                  <button key={v.id} className={`vrac-item ${k >= 0 ? "on" : ""} ${drag?.id === v.id ? "lifted" : ""}`}
+                  <button key={v.id} data-drop={`photo:${v.id}`} className={`vrac-item ${k >= 0 ? "on" : ""} ${drag?.id === v.id ? "lifted" : ""} ${drag && drag.over === `photo:${v.id}` && drag.id !== v.id ? "over" : ""}`}
                     {...handlers(v.id)} onClick={() => { if (!wasDrag()) toggle(v.id); }}>
                     <Photo src={v.ref} />
                     {k >= 0 && <span className="vrac-n">{k + 1}</span>}
@@ -198,7 +242,7 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
 
           {sel.length > 0 && (
             <div className="vrac-bar">
-              <button className="link-btn" onClick={() => setSel(sel.length === n ? [] : (items ?? []).map((i) => i.id))}>{sel.length === n ? "Tout désélectionner" : "Tout sélectionner"}</button>
+              <button className="link-btn" onClick={() => setSel(sel.length >= shown.length ? [] : shown.map((i) => i.id))}>{sel.length >= shown.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
               {sel.length === 1 && <button className="link-btn" onClick={() => setZoom((items ?? []).find((i) => i.id === sel[0]) ?? null)}>Voir en grand</button>}
               <button className="link-btn" onClick={() => setNewCar(true)}>Nouveau carrousel</button>
               <button className="link-btn vrac-del" onClick={removeSelected}><Icon name="trash" size={15} /> Supprimer</button>
