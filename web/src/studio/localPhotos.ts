@@ -161,7 +161,12 @@ export function usePhoto(ref: string | null | undefined): string | null {
   const [src, setSrc] = useState<string | null>(() => (ref && ref.startsWith("http") ? ref : cache.get(ref ?? "") ?? null));
   useEffect(() => {
     if (!ref) return setSrc(null);
-    if (ref.startsWith("http")) return setSrc(ref);
+    if (ref.startsWith("http")) {
+      // Lien internet : si la copie a été faite au téléchargement, on l'affiche hors connexion
+      let alive = true;
+      idbGet(ref + ":p").then((b) => { if (!alive) return; setSrc(b ? URL.createObjectURL(b) : ref); }).catch(() => { if (alive) setSrc(ref); });
+      return () => { alive = false; };
+    }
     const hit = cache.get(ref);
     if (hit && (hit.startsWith("blob:") || navigator.onLine)) return setSrc(hit);
     let alive = true;
@@ -212,7 +217,11 @@ export function usePhotoThumb(ref: string | null | undefined, visible: boolean):
   const [src, setSrc] = useState<string | null>(() => (ref && ref.startsWith("http") ? ref : thumbs.get(ref ?? "") ?? null));
   useEffect(() => {
     if (!ref) return setSrc(null);
-    if (ref.startsWith("http")) return setSrc(ref);
+    if (ref.startsWith("http")) {
+      let alive = true;
+      idbGet(ref + ":p").then((b) => { if (!alive) return; setSrc(b ? URL.createObjectURL(b) : ref); }).catch(() => { if (alive) setSrc(ref); });
+      return () => { alive = false; };
+    }
     const hit = thumbs.get(ref); if (hit) return setSrc(hit);
     if (!visible) return;
     let alive = true;
@@ -372,7 +381,16 @@ export async function uncacheDocument(ref: string) { await idbDel("doc:" + ref);
 /* ───── Copie des photos d'un voyage sur l'appareil (hors connexion) ───── */
 /** Garde une copie (aperçu 2048 px) d'une photo sur l'appareil. Renvoie sa taille et si elle vient d'être ajoutée. */
 export async function cachePhoto(ref: string): Promise<{ size: number; added: boolean }> {
-  if (!ref || ref.startsWith("http")) return { size: 0, added: false };
+  if (!ref) return { size: 0, added: false };
+  if (ref.startsWith("http")) {
+    // Lien internet (ex. photo d'étape ajoutée par ChatGPT) : copie faite par la fonction « copier-photo »
+    const have = await idbGet(ref + ":p");
+    if (have) return { size: have.size, added: false };
+    const { data, error } = await supabase.functions.invoke<Blob>("copier-photo", { body: { url: ref } });
+    if (error || !(data instanceof Blob) || !data.type.startsWith("image/")) return { size: 0, added: false };
+    await idbPut(ref + ":p", data);
+    return { size: data.size, added: true };
+  }
   const k = keyOf(ref);
   const have = (await idbGet(k + ":p")) ?? (await idbGet(k));
   if (have) return { size: have.size, added: false };
