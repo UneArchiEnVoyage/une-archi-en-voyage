@@ -286,6 +286,10 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [sel, setSel] = useState<keyof Adjust>("exposure");
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [activePreset, setActivePreset] = useState<string | null>(null);
+  // Appui long sur une vignette : ouvre Renommer / Supprimer
+  const [presetMenu, setPresetMenu] = useState<Preset | null>(null);
+  const pressT = useRef<number | null>(null);
+  const longPress = useRef(false);
   function applyPreset(p: Preset) { setA({ ...a, ...LOOK_ZERO, ...lookOf(p.settings) }); setActivePreset(p.id); }
   const [geoSel, setGeoSel] = useState<keyof Adjust>("rotate");
   const [fmtOpen, setFmtOpen] = useState(false);
@@ -621,7 +625,13 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
           <div className="pe-presets">
             <div className="pe-thumbs">
               {presets.map((p) => (
-                <button key={p.id} className={activePreset === p.id ? "on" : ""} onClick={() => applyPreset(p)}>
+                <button key={p.id} className={activePreset === p.id ? "on" : ""}
+                  onPointerDown={() => { longPress.current = false; pressT.current = window.setTimeout(() => { longPress.current = true; setPresetMenu(p); }, 500); }}
+                  onPointerUp={() => { if (pressT.current) clearTimeout(pressT.current); }}
+                  onPointerLeave={() => { if (pressT.current) clearTimeout(pressT.current); }}
+                  onPointerCancel={() => { if (pressT.current) clearTimeout(pressT.current); }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onClick={() => { if (longPress.current) { longPress.current = false; return; } applyPreset(p); }}>
                   {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" /> : <span className="pe-thumb-wait" />}
                   <span>{p.name}</span>
                 </button>
@@ -635,21 +645,24 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
                 <input type="file" multiple accept=".xmp,.dng,.lrtemplate,application/rdf+xml,image/x-adobe-dng" hidden onChange={(e) => { importLr(e.target.files); e.target.value = ""; }} />
               </label>
             </div>
-            <div className="pe-preset-list">
-              {presets.length === 0 && <p className="pe-small">Aucun preset pour l'instant : réglez une photo, puis « Enregistrer en preset ».</p>}
-              {presets.map((p) => (
-                <span key={p.id} className="pe-preset">
-                  <button onClick={() => applyPreset(p)}>{p.name}</button>
-                  <button className="x" aria-label="Renommer le preset" title="Renommer" onClick={async () => {
-                    const name = prompt("Nouveau nom du preset", p.name);
-                    if (!name?.trim() || name.trim() === p.name) return;
-                    await supabase.from("photo_presets").update({ name: name.trim() }).eq("id", p.id);
-                    setPresets(await listPresets()); setNote(`Preset renommé « ${name.trim()} ».`);
-                  }}>✎</button>
-                  <button className="x" aria-label="Supprimer le preset" onClick={async () => { if (confirm(`Supprimer le preset « ${p.name} » ?`)) { await supabase.from("photo_presets").delete().eq("id", p.id); setPresets(await listPresets()); } }}>×</button>
-                </span>
-              ))}
-            </div>
+            {presets.length === 0 && <p className="pe-small">Aucun preset pour l'instant : réglez une photo, puis « Enregistrer en preset ».</p>}
+            {presetMenu && (
+              <div className="pe-preset-menu">
+                <span>{presetMenu.name}</span>
+                <button onClick={async () => {
+                  const p = presetMenu; setPresetMenu(null);
+                  const name = prompt("Nouveau nom du preset", p.name);
+                  if (!name?.trim() || name.trim() === p.name) return;
+                  await supabase.from("photo_presets").update({ name: name.trim() }).eq("id", p.id);
+                  setPresets(await listPresets()); setNote(`Preset renommé « ${name.trim()} ».`);
+                }}>Renommer</button>
+                <button onClick={async () => {
+                  const p = presetMenu; setPresetMenu(null);
+                  if (confirm(`Supprimer le preset « ${p.name} » ?`)) { await supabase.from("photo_presets").delete().eq("id", p.id); setPresets(await listPresets()); }
+                }}>Supprimer</button>
+                <button onClick={() => setPresetMenu(null)}>Fermer</button>
+              </div>
+            )}
           </div>
         )}
         {note && <p className="pe-small pe-note">{note}</p>}
