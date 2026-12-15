@@ -500,9 +500,11 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
                   <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => { setAutoFocus(false); setSel(s.k); }} />
                 ))}
               </div>
-              <Ruler value={a[it.k] as number} min={it.min ?? -100} max={it.max ?? 100}
-                onStart={() => setHistory((h) => [...h.slice(-40), a])}
-                onChange={(v) => setA0({ ...a, [it.k]: v })} onReset={() => setA({ ...a, [it.k]: 0 })} />
+              {!autoFocus && (
+                <Ruler value={a[it.k] as number} min={it.min ?? -100} max={it.max ?? 100}
+                  onStart={() => setHistory((h) => [...h.slice(-40), a])}
+                  onChange={(v) => setA0({ ...a, [it.k]: v })} onReset={() => setA({ ...a, [it.k]: 0 })} />
+              )}
             </>
           );
         })()}
