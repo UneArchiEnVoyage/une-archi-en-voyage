@@ -468,7 +468,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         )}
         {err ? <p className="pe-err">{err}</p> : bmp ? (
           <div className={cropping ? "pe-frame pe-frame-crop" : "pe-frame"} style={!cropping && fit ? { width: fit.w, height: fit.h } : undefined}>
-            <canvas ref={canvas} style={cropping && view ? { position: "absolute", left: view.img.x, top: view.img.y, width: view.img.w, height: view.img.h } : undefined} />
+            <canvas ref={canvas} style={cropping && view ? { position: "absolute", left: view.img.x, top: view.img.y, width: view.img.w, height: view.img.h, right: "auto", bottom: "auto", margin: 0, maxWidth: "none", maxHeight: "none", borderRadius: 0 } : undefined} />
             {erasing && <EraseBox brush={brush} onStroke={(st) => setA({ ...a, erase: [...(a.erase ?? []), st] })} />}
             {cropping && view && (
               <CropBox view={view} setView={setView} va={fullA} ratio={ratioOf(a)}
