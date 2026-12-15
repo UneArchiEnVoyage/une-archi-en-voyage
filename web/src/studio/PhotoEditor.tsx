@@ -281,6 +281,9 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [presets, setPresets] = useState<Preset[]>([]);
   const [autoBefore, setAutoBefore] = useState<Adjust | null>(null);
   const [sel, setSel] = useState<keyof Adjust>("exposure");
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [activePreset, setActivePreset] = useState<string | null>(null);
+  function applyPreset(p: Preset) { setA({ ...a, ...LOOK_ZERO, ...lookOf(p.settings) }); setActivePreset(p.id); }
   const [geoSel, setGeoSel] = useState<keyof Adjust>("vertical");
   const [note, setNote] = useState<string | null>(null);
   const [hslSel, setHslSel] = useState(0);
@@ -315,14 +318,33 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     const base = compare ? bmp : erased ?? bmp;
     // Pendant la gomme, on montre la photo entière et droite : le pinceau suit exactement la photo d'origine
     const shown = compare ? withDefaults({ crop: a.crop, rot90: a.rot90, ratio: a.ratio }) : erasing ? { ...a, vertical: 0, horizontal: 0, rotate: 0, rot90: 0 } : a;
-    const oa = erasing ? bmp.width / bmp.height : cropping ? srcAspectOf(bmp, shown) : outAspect(bmp, shown);
+    // Recadrage : le cadre a toujours la taille du format choisi, et la photo affichée est la partie recadrée
+    const oa = erasing ? bmp.width / bmp.height : outAspect(bmp, shown);
     const W = Math.min(1400, Math.max(bmp.width, bmp.height));
     if (oa >= 1) { c.width = W; c.height = Math.round(W / oa); } else { c.height = W; c.width = Math.round(W * oa); }
-    try { render(c, base, shown, cropping || erasing); } catch { setErr("La retouche n'est pas disponible sur cet appareil."); }
+    try { render(c, base, shown, erasing); } catch { setErr("La retouche n'est pas disponible sur cet appareil."); }
     // Taille affichée : la plus grande qui tient dans la zone (le cadre de recadrage suit exactement la photo)
     const el = stage.current;
     if (el) { const W2 = el.clientWidth - 24, H2 = el.clientHeight - 34; const k = Math.min(W2 / oa, H2); setFit({ w: Math.round(k * oa), h: Math.round(k) }); }
   }, [bmp, erased, a, compare, cropping, erasing]);
+
+  // Miniatures des presets : la photo en cours, rendue avec chaque preset
+  useEffect(() => {
+    if (tab !== "presets" || !bmp || !presets.length) return;
+    let alive = true;
+    (async () => {
+      const k = 160 / Math.max(bmp.width, bmp.height);
+      const small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: "high" });
+      const out: Record<string, string> = {};
+      for (const p of presets) {
+        const c = document.createElement("canvas");
+        c.width = small.width; c.height = small.height;
+        try { render(c, small, { ...withDefaults(a), ...LOOK_ZERO, ...lookOf(p.settings) }, false); out[p.id] = c.toDataURL("image/jpeg", 0.8); } catch { /* miniature indisponible */ }
+      }
+      if (alive) setThumbs(out);
+    })();
+    return () => { alive = false; };
+  }, [tab, bmp, presets, a.crop, a.rot90, a.ratio, a.orient]);
 
   async function save() {
     if (!source) return;
@@ -429,7 +451,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             <>
               <div className="pe-dials">
                 {items.map((s) => (
-                  <button key={s.k} className={`pe-dial ${it.k === s.k ? "on" : ""} ${(a[s.k] as number) !== 0 ? "mod" : ""}`} onClick={() => setSel(s.k)} aria-label={s.label} title={s.label}>{DIAL_GLYPH[s.k] ?? "•"}</button>
+                  <button key={s.k} className={`pe-dial ${it.k === s.k ? "on" : ""} ${(a[s.k] as number) !== 0 ? "mod" : ""}`} onClick={() => setSel(s.k)} aria-label={s.label} title={s.label}><DialIcon k={s.k} /></button>
                 ))}
               </div>
               <p className="pe-dial-name">{it.label}</p>
@@ -467,7 +489,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               <span>Taille du pinceau<i>{Math.round(brush * 1000)}</i></span>
               <input type="range" min={5} max={90} value={Math.round(brush * 1000)} onChange={(e) => setBrush(Number(e.target.value) / 1000)} />
             </label>
-            <p className="pe-small">Peignez sur ce qu'il faut effacer (fil, tache, passant au loin) : il est remplacé par ce qui l'entoure. ↶ annule le dernier trait.</p>
+            <p className="pe-small">Peignez sur l'élément à supprimer : il disparaît et le fond est reconstruit autour. ↶ annule le dernier trait. La photo ne bouge pas dans cet onglet.</p>
             {!!a.erase?.length && <div className="pe-row"><button className="btn ghost small" onClick={() => setA({ ...a, erase: [] })}>Retirer tous les effacements ({a.erase.length})</button></div>}
           </>
         )}
@@ -476,7 +498,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             <div className="pe-dials">
               {GEO_KEYS.map((k) => {
                 const s = GROUPS.flatMap((g) => g.items).find((x) => x.k === k)!;
-                return <button key={k} className={`pe-dial ${geoSel === k ? "on" : ""} ${(a[k] as number) !== 0 ? "mod" : ""}`} onClick={() => setGeoSel(k)} aria-label={s.label} title={s.label}>{DIAL_GLYPH[k]}</button>;
+                return <button key={k} className={`pe-dial ${geoSel === k ? "on" : ""} ${(a[k] as number) !== 0 ? "mod" : ""}`} onClick={() => setGeoSel(k)} aria-label={s.label} title={s.label}><DialIcon k={k} /></button>;
               })}
             </div>
             <p className="pe-dial-name">{GROUPS.flatMap((g) => g.items).find((x) => x.k === geoSel)?.label}</p>
@@ -503,6 +525,14 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         )}
         {tab === "presets" && (
           <div className="pe-presets">
+            <div className="pe-thumbs">
+              {presets.map((p) => (
+                <button key={p.id} className={activePreset === p.id ? "on" : ""} onClick={() => applyPreset(p)}>
+                  {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" /> : <span className="pe-thumb-wait" />}
+                  <span>{p.name}</span>
+                </button>
+              ))}
+            </div>
             <div className="pe-row">
               <button className="btn ghost small" onClick={() => { setClipboard(lookOf(a)); setNote("Réglages copiés : collez-les sur une autre photo."); }}>Copier les réglages</button>
               <button className="btn ghost small" disabled={!getClipboard()} onClick={() => { const c = getClipboard(); if (c) setA({ ...a, ...c }); }}>Coller</button>
@@ -515,7 +545,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               {presets.length === 0 && <p className="pe-small">Aucun preset pour l'instant : réglez une photo, puis « Enregistrer en preset ».</p>}
               {presets.map((p) => (
                 <span key={p.id} className="pe-preset">
-                  <button onClick={() => setA({ ...a, ...lookOf(p.settings) })}>{p.name}</button>
+                  <button onClick={() => applyPreset(p)}>{p.name}</button>
                   <button className="x" aria-label="Renommer le preset" title="Renommer" onClick={async () => {
                     const name = prompt("Nouveau nom du preset", p.name);
                     if (!name?.trim() || name.trim() === p.name) return;
@@ -556,10 +586,29 @@ const TAB_TITLE: Record<string, string> = { light: "Réglages", presets: "Preset
 
 /** Réglages affichés en boutons circulaires dans l'onglet Réglages (ordre à peu près comme Apple Photos) */
 const REGLAGE_KEYS = ["exposure", "highlights", "shadows", "contrast", "brightness", "blacks", "saturation", "vibrance", "temperature", "tint", "sharpness"] as const;
-const DIAL_GLYPH: Partial<Record<keyof Adjust, string>> = {
-  exposure: "☼", highlights: "◑", shadows: "◐", contrast: "◒", brightness: "✺", blacks: "●", saturation: "◉", vibrance: "✦", temperature: "❄", tint: "◎", sharpness: "▲",
-  vertical: "▥", horizontal: "▤", rotate: "⟲",
+/** Pictogrammes simples (contenu fixe, écrit dans le code) */
+const DIAL_SVG: Partial<Record<keyof Adjust, string>> = {
+  exposure: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  brightness: '<circle cx="12" cy="12" r="6"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+  contrast: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  highlights: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16" stroke-dasharray="2 2"/>',
+  shadows: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
+  blacks: '<circle cx="12" cy="12" r="8" fill="currentColor"/>',
+  saturation: '<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>',
+  vibrance: '<path d="M12 3c3 4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-6 6-10z"/>',
+  temperature: '<path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/>',
+  tint: '<path d="M12 3l6 9a6 6 0 0 1-12 0z"/>',
+  sharpness: '<path d="M4 18L12 6l8 12z"/><path d="M12 10v4"/>',
+  vertical: '<path d="M7 4h10l3 16H4z"/>',
+  horizontal: '<path d="M4 7l16-3v4L4 11zM4 13l16-3v4L4 17z"/>',
+  rotate: '<path d="M4 12a8 8 0 1 0 3-6.3"/><path d="M4 4v4h4"/>',
 };
+function DialIcon({ k }: { k: keyof Adjust }) {
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DIAL_SVG[k] ?? "" }} />;
+}
+
+/** Réglages remis à zéro avant d'appliquer un preset : un preset ne cumule pas avec le précédent */
+const LOOK_ZERO = { ...Object.fromEntries(LOOK_KEYS.map((k) => [k, 0])), curve: undefined, hsl: undefined, grade: undefined, calib: undefined } as Partial<Adjust>;
 const GEO_KEYS = ["vertical", "horizontal", "rotate"] as const;
 
 /** Réglette graduée : on glisse le doigt, la règle défile sous le repère fixe, la valeur change en direct. */
@@ -630,11 +679,12 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
     const d = drag.current, el = box.current;
     if (!d || !el) return;
     const r = el.getBoundingClientRect();
-    const dx = (e.clientX - d.x) / r.width, dy = (e.clientY - d.y) / r.height;
+    // Le cadre montre déjà la partie recadrée : le glissement est converti en unités de la photo entière
+    const dx = (e.clientX - d.x) / r.width * d.c.w, dy = (e.clientY - d.y) / r.height * d.c.h;
     let { x, y, w, h } = d.c;
     const min = 0.08;
     // La photo suit le doigt : le cadre (la fenêtre sur la photo) va dans le sens inverse
-    if (d.mode === "move") { x = Math.min(Math.max(0, x - dx * w), 1 - w); y = Math.min(Math.max(0, y - dy * h), 1 - h); }
+    if (d.mode === "move") { x = Math.min(Math.max(0, x - dx), 1 - w); y = Math.min(Math.max(0, y - dy), 1 - h); }
     else {
       if (d.mode.includes("l")) { const nx = Math.min(Math.max(0, x + dx), x + w - min); w += x - nx; x = nx; }
       if (d.mode.includes("r")) w = Math.min(Math.max(min, w + dx), 1 - x);
@@ -689,7 +739,7 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
         move(e);
       }}
       onPointerUp={end} onPointerCancel={end}>
-      <div className="pe-crop-rect" style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` }} onPointerDown={down("move")}>
+      <div className="pe-crop-rect" style={{ left: 0, top: 0, width: "100%", height: "100%" }} onPointerDown={down("move")}>
         {["tl", "tr", "bl", "br"].map((m) => <i key={m} className={`pe-h ${m}`} onPointerDown={down(m)} />)}
       </div>
     </div>

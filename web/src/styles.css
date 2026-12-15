@@ -1144,6 +1144,12 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-ruler-track { position: absolute; left: 50%; top: 14px; height: 34px; background-image: repeating-linear-gradient(to right, #F7EFEA 0 1.5px, transparent 1.5px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .45) 0 1px, transparent 1px 4px); background-size: 100% 34px, 100% 12px; background-repeat: no-repeat; background-position: left top, left bottom; }
 .pe-ruler-mark { position: absolute; left: 50%; top: 10px; width: 2px; height: 42px; margin-left: -1px; background: #D9B45A; border-radius: 1px; }
 .pe-ruler-val { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 12px; color: #D9B45A; }
+/* Presets : miniatures défilantes avec le nom dessous */
+.pe-thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
+.pe-thumbs::-webkit-scrollbar { display: none; }
+.pe-thumbs button { flex: 0 0 84px; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; color: #F7EFEA; font: 500 11px var(--sans); }
+.pe-thumbs img, .pe-thumb-wait { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 2px solid transparent; background: #3a2328; display: block; }
+.pe-thumbs button.on img { border-color: #D9B45A; }
 /* Barre du bas tout en bas de l'écran, comme Apple */
 .pe-tabs { min-height: 62px; background: #2a171a; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #3a2328; }
 /* Tous les onglets restent visibles (téléphone compris), sur plusieurs lignes au lieu de défiler hors de vue */
