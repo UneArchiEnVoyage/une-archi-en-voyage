@@ -493,7 +493,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
           const it = items.find((s) => s.k === sel) ?? items[0];
           return (
             <>
-              <p className="pe-dial-name">{it.label}</p>
+              <p className="pe-dial-name">{autoFocus ? "Retouche automatique" : it.label}</p>
               <div className="pe-dials">
                 <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={() => { setAutoFocus(true); auto(); }} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
                 {items.map((s) => (
