@@ -366,17 +366,19 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   }, [cropping, bmp, a.crop, cropKey]);
 
   // Le réglage sélectionné se place au centre de la rangée, les autres de part et d'autre
-  // Calcul direct du défilement horizontal de la seule rangée (sans faire bouger la page ni le panneau)
+  // Défilement direct de la seule rangée (sans toucher à la page) ; relancé une seconde fois, car le défilement
+  // encore en cours après le toucher (iPhone) peut effacer le premier calcul. Le second passage ne fait rien si c'est déjà centré.
   useEffect(() => {
-    const row = document.querySelector<HTMLElement>(".pe .pe-dials");
-    const on = row?.querySelector<HTMLElement>(".pe-dial.on");
-    if (!row || !on) return;
-    // Après le rendu : la mise en page est alors à jour, même juste après un toucher
-    const id = requestAnimationFrame(() => {
+    const center = () => {
+      const row = document.querySelector<HTMLElement>(".pe .pe-dials");
+      const on = row?.querySelector<HTMLElement>(".pe-dial.on");
+      if (!row || !on) return;
       const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
-      row.scrollTo({ left: row.scrollLeft + (b.left + b.width / 2) - (r.left + r.width / 2), behavior: "smooth" });
-    });
-    return () => cancelAnimationFrame(id);
+      row.scrollLeft += (b.left + b.width / 2) - (r.left + r.width / 2);
+    };
+    const id = requestAnimationFrame(center);
+    const t = window.setTimeout(center, 160);
+    return () => { cancelAnimationFrame(id); clearTimeout(t); };
   }, [sel, geoSel, tab]);
 
   async function save() {
