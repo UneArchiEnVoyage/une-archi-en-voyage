@@ -1355,3 +1355,7 @@ body:has(.vrac-ghost) { overflow: hidden; touch-action: none; -webkit-user-selec
 .vpost.empty b { left: 50%; top: 50%; transform: translate(-50%, -50%); background: none; color: var(--muted); font-weight: 500; }
 .vrac-posts.armed .vpost.empty { border-color: var(--accent); }
 .vpost.empty.over { border: 2px solid var(--accent); background: #F3E6E0; }
+/* Copier / coller les réglages : petites icônes discrètes avec un mot dessous */
+.pe-cp { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 2px 6px; color: #F7EFEA; opacity: .8; font: 500 10.5px var(--sans); cursor: pointer; }
+.pe-cp svg { width: 18px; height: 18px; }
+.pe-cp:disabled { opacity: .35; }

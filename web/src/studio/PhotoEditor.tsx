@@ -628,8 +628,8 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               ))}
             </div>
             <div className="pe-row">
-              <button className="btn ghost small" onClick={() => { setClipboard(lookOf(a)); setNote("Réglages copiés : collez-les sur une autre photo."); }}>Copier les réglages</button>
-              <button className="btn ghost small" disabled={!getClipboard()} onClick={() => { const c = getClipboard(); if (c) setA({ ...a, ...c }); }}>Coller</button>
+              <button className="pe-cp" title="Copier les réglages" aria-label="Copier les réglages" onClick={() => { setClipboard(lookOf(a)); setNote("Réglages copiés : collez-les sur une autre photo."); }}><IconCopy /><span>Copier</span></button>
+              <button className="pe-cp" title="Coller les réglages" aria-label="Coller les réglages" disabled={!getClipboard()} onClick={() => { const c = getClipboard(); if (c) setA({ ...a, ...c }); }}><IconPaste /><span>Coller</span></button>
               <button className="btn ghost small" onClick={savePreset}>+ Enregistrer en preset</button>
               <label className="btn ghost small">Importer de Lightroom
                 <input type="file" multiple accept=".xmp,.dng,.lrtemplate,application/rdf+xml,image/x-adobe-dng" hidden onChange={(e) => { importLr(e.target.files); e.target.value = ""; }} />
@@ -918,4 +918,6 @@ function IconRatio() { return <svg {...IC}><path d="M6 2v16h16M2 6h16v16" /></sv
 function IconPortrait() { return <svg {...IC} width={26} height={26}><rect x="7" y="3" width="10" height="18" rx="2" /></svg>; }
 function IconLandscape() { return <svg {...IC} width={26} height={26}><rect x="3" y="7" width="18" height="10" rx="2" /></svg>; }
 /** Baguette magique : retouche automatique */
+function IconCopy() { return <svg {...IC}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></svg>; }
+function IconPaste() { return <svg {...IC}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 13h6M9 17h4" /></svg>; }
 function IconWand() { return <svg {...IC}><path d="M4 20L15 9" /><path d="M16 3v3M14.5 4.5h3M19.5 8v2M18.5 9h2" /><path d="M18 13l.6 1.4L20 15l-1.4.6L18 17l-.6-1.4L16 15l1.4-.6z" /></svg>; }
