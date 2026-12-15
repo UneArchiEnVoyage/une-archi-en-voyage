@@ -1131,15 +1131,17 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-preset .x { padding: 7px 10px; color: #b9a39c; border-left: 1px solid #4a3034; }
 .pe-foot { gap: 18px; }
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
-.pe-panel { height: auto; max-height: 34vh; padding: 2px 12px calc(2px + env(safe-area-inset-bottom)); gap: 2px; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+/* Hauteur du panneau conservée ; son contenu est réparti à l'intérieur (plus de vide serré en haut) */
+.pe-panel { height: 23vh; max-height: 34vh; padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); gap: 4px; align-content: space-evenly; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
 /* Ligne « Annuler mes changements / Tout remettre à zéro » : resserrée pour ne pas laisser de vide avant la barre du bas */
 .pe-foot { margin: 2px 0 0; min-height: 0; gap: 16px; line-height: 1; padding: 0; }
 .pe-foot .pe-reset { padding: 0; line-height: 1.2; font-size: 11px; opacity: .8; }
 /* Retouche automatique (baguette) : beige translucide, jaune quand elle est active */
-.pe-dial-auto { flex: 0 0 48px; background: #C7B7A3; color: #3F1116; border: 2px solid #C7B7A3; display: grid; place-items: center; padding: 0; }
+/* Même épaisseur de trait que les cercles de réglage (1,5 px au repos, 2,6 px pour l'arc et le contour actif) */
+.pe-dial-auto { flex: 0 0 48px; background: #C7B7A3; color: #3F1116; border: 1.5px solid #C7B7A3; display: grid; place-items: center; padding: 0; }
 .pe-dial-auto svg { width: 24px; height: 24px; }
 /* Active : le contour entier devient jaune, le fond reste beige */
-.pe-dial-auto.on { border-color: #D9B45A; }
+.pe-dial-auto.on { border: 2.6px solid #D9B45A; }
 .pe-dial-auto:disabled { opacity: .45; }
 .pe-panel > * { flex: none; min-height: max-content; }
 /* Boutons circulaires et réglette graduée (façon Apple Photos) */

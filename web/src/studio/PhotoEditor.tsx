@@ -514,7 +514,6 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             )}
           </div>
         ) : <span className="spinner" />}
-        {bmp && !cropping && !erasing && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
       </div>
       <div className="pe-panel">
         {tab === "light" && (() => {
