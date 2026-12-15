@@ -289,6 +289,8 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   function applyPreset(p: Preset) { setA({ ...a, ...LOOK_ZERO, ...lookOf(p.settings) }); setActivePreset(p.id); }
   const [geoSel, setGeoSel] = useState<keyof Adjust>("rotate");
   const [fmtOpen, setFmtOpen] = useState(false);
+  // À l'ouverture, Auto est au centre ; toucher un réglage quitte Auto
+  const [autoFocus, setAutoFocus] = useState(true);
   const [view, setView] = useState<CropView | null>(null);
   const emitted = useRef<Crop | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -371,7 +373,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   useEffect(() => {
     const center = () => {
       const row = document.querySelector<HTMLElement>(".pe .pe-dials");
-      const on = row?.querySelector<HTMLElement>(".pe-dial.on");
+      const on = (autoFocus && tab === "light" ? row?.querySelector<HTMLElement>(".pe-dial-auto") : null) ?? row?.querySelector<HTMLElement>(".pe-dial.on");
       if (!row || !on) return;
       const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
       row.scrollLeft += (b.left + b.width / 2) - (r.left + r.width / 2);
@@ -379,7 +381,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     const id = requestAnimationFrame(center);
     const t = window.setTimeout(center, 160);
     return () => { cancelAnimationFrame(id); clearTimeout(t); };
-  }, [sel, geoSel, tab]);
+  }, [sel, geoSel, tab, autoFocus]);
 
   async function save() {
     if (!source) return;
@@ -493,9 +495,9 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             <>
               <p className="pe-dial-name">{it.label}</p>
               <div className="pe-dials">
-                <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
+                <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={() => { setAutoFocus(true); auto(); }} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
                 {items.map((s) => (
-                  <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => setSel(s.k)} />
+                  <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => { setAutoFocus(false); setSel(s.k); }} />
                 ))}
               </div>
               <Ruler value={a[it.k] as number} min={it.min ?? -100} max={it.max ?? 100}
