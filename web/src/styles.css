@@ -1137,7 +1137,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-dial-auto:disabled { opacity: .45; }
 .pe-panel > * { flex: none; min-height: max-content; }
 /* Boutons circulaires et réglette graduée (façon Apple Photos) */
-.pe-dials { display: flex; gap: 10px; overflow-x: auto; padding: 2px 4px; scrollbar-width: none; }
+.pe-dials { display: flex; gap: 10px; overflow-x: auto; padding: 2px 4px 2px calc(50% - 24px); scrollbar-width: none; }
 .pe-dials::-webkit-scrollbar { display: none; }
 .pe-dial { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid #6b5358; background: none; color: #F7EFEA; font-size: 17px; display: grid; place-items: center; }
 .pe-dial.on { border-color: #D9B45A; }
