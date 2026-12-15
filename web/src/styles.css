@@ -1140,8 +1140,13 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-dials { display: flex; gap: 10px; overflow-x: auto; padding: 2px 4px 2px calc(50% - 24px); scrollbar-width: none; }
 .pe-dials::-webkit-scrollbar { display: none; }
 .pe-dial { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid #6b5358; background: none; color: #F7EFEA; font-size: 17px; display: grid; place-items: center; }
-.pe-dial.on { border-color: #D9B45A; }
-.pe-dial.mod { box-shadow: inset 0 0 0 2px rgba(217, 180, 90, .55); }
+/* Anneau de progression façon Apple : neutre à zéro, arc doré proportionnel à la valeur */
+.pe-dial-ring { position: relative; border: 0; background: none; padding: 0; }
+.pe-dial-ring.on, .pe-dial-ring.mod { border: 0; box-shadow: none; }
+.pe-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pe-dial-c { position: absolute; inset: 0; display: grid; place-items: center; color: #F7EFEA; }
+.pe-dial-c svg { width: 24px; height: 24px; }
+.pe-dial-num { font: 600 15px var(--sans); color: #F2C94C; }
 .pe-dial-name { text-align: center; margin: 0; font-size: 13px; line-height: 1.2; color: #F7EFEA; }
 .pe-ruler { position: relative; height: 40px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pe-ruler-track { position: absolute; left: 50%; top: 6px; height: 24px; background-image: repeating-linear-gradient(to right, #F7EFEA 0 1.5px, transparent 1.5px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .45) 0 1px, transparent 1px 4px); background-size: 100% 24px, 100% 9px; background-repeat: no-repeat; background-position: left top, left bottom; }

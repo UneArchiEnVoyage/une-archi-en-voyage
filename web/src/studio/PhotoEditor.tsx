@@ -346,6 +346,11 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     return () => { alive = false; };
   }, [tab, bmp, presets, a.crop, a.rot90, a.ratio, a.orient]);
 
+  // Le réglage sélectionné se place au centre de la rangée, les autres de part et d'autre
+  useEffect(() => {
+    document.querySelector<HTMLElement>(".pe .pe-dials .pe-dial.on")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [sel, geoSel, tab]);
+
   async function save() {
     if (!source) return;
     setSaving(true);
@@ -447,7 +452,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
               <div className="pe-dials">
                 <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
                 {items.map((s) => (
-                  <button key={s.k} className={`pe-dial ${it.k === s.k ? "on" : ""} ${(a[s.k] as number) !== 0 ? "mod" : ""}`} onClick={() => setSel(s.k)} aria-label={s.label} title={s.label}><DialIcon k={s.k} /></button>
+                  <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => setSel(s.k)} />
                 ))}
               </div>
               <p className="pe-dial-name">{it.label}</p>
@@ -494,7 +499,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             <div className="pe-dials">
               {GEO_KEYS.map((k) => {
                 const s = GROUPS.flatMap((g) => g.items).find((x) => x.k === k)!;
-                return <button key={k} className={`pe-dial ${geoSel === k ? "on" : ""} ${(a[k] as number) !== 0 ? "mod" : ""}`} onClick={() => setGeoSel(k)} aria-label={s.label} title={s.label}><DialIcon k={k} /></button>;
+                return <Dial key={k} k={k} value={a[k] as number} selected={geoSel === k} label={s.label} onClick={() => setGeoSel(k)} />;
               })}
             </div>
             <p className="pe-dial-name">{GROUPS.flatMap((g) => g.items).find((x) => x.k === geoSel)?.label}</p>
@@ -603,6 +608,29 @@ function DialIcon({ k }: { k: keyof Adjust }) {
   return <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DIAL_SVG[k] ?? "" }} />;
 }
 
+/** Bouton circulaire façon Apple : anneau neutre à zéro, arc doré proportionnel à la valeur (horaire pour +, antihoraire pour -).
+ *  Le réglage sélectionné et modifié affiche sa valeur au centre, à la place du pictogramme. */
+function Dial({ k, value, selected, label, onClick }: { k: keyof Adjust; value: number; selected: boolean; label: string; onClick: () => void }) {
+  const f = Math.min(1, Math.abs(value) / 100);
+  const r = 22, c = 24;
+  let arc: string | null = null;
+  if (f > 0) {
+    const deg = (value > 0 ? 1 : -1) * f * 359.9;
+    const t = (deg * Math.PI) / 180;
+    const x = c + r * Math.sin(t), y = c - r * Math.cos(t);
+    arc = `M${c} ${c - r} A${r} ${r} 0 ${f > 0.5 ? 1 : 0} ${value > 0 ? 1 : 0} ${x.toFixed(2)} ${y.toFixed(2)}`;
+  }
+  return (
+    <button className={`pe-dial pe-dial-ring ${selected ? "on" : ""}`} onClick={onClick} aria-label={label} title={label}>
+      <svg className="pe-ring" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx={c} cy={c} r={r} fill="none" stroke="#6b5358" strokeWidth={1.5} />
+        {arc && <path d={arc} fill="none" stroke="#D9B45A" strokeWidth={2.6} strokeLinecap="round" />}
+      </svg>
+      <span className="pe-dial-c">{selected && value !== 0 ? <b className="pe-dial-num">{value}</b> : <DialIcon k={k} />}</span>
+    </button>
+  );
+}
+
 /** Réglages remis à zéro avant d'appliquer un preset : un preset ne cumule pas avec le précédent */
 const LOOK_ZERO = { ...Object.fromEntries(LOOK_KEYS.map((k) => [k, 0])), curve: undefined, hsl: undefined, grade: undefined, calib: undefined } as Partial<Adjust>;
 const GEO_KEYS = ["vertical", "horizontal", "rotate"] as const;
@@ -622,7 +650,6 @@ function Ruler({ value, min, max, onStart, onChange, onReset }: { value: number;
       onPointerUp={() => { drag.current = null; }}
       onPointerCancel={() => { drag.current = null; }}
       onDoubleClick={onReset}>
-      <span className="pe-ruler-val">{value > 0 ? "+" : ""}{value}</span>
       <div className="pe-ruler-track" style={{ width: (max - min) * PX, transform: `translateX(${-(value - min) * PX}px)` }} />
       <div className="pe-ruler-mark" />
     </div>
