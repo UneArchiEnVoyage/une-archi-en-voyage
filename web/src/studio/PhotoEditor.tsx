@@ -371,8 +371,12 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     const row = document.querySelector<HTMLElement>(".pe .pe-dials");
     const on = row?.querySelector<HTMLElement>(".pe-dial.on");
     if (!row || !on) return;
-    const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
-    row.scrollTo({ left: row.scrollLeft + (b.left + b.width / 2) - (r.left + r.width / 2), behavior: "smooth" });
+    // Après le rendu : la mise en page est alors à jour, même juste après un toucher
+    const id = requestAnimationFrame(() => {
+      const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+      row.scrollTo({ left: row.scrollLeft + (b.left + b.width / 2) - (r.left + r.width / 2), behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
   }, [sel, geoSel, tab]);
 
   async function save() {
@@ -669,7 +673,7 @@ function Dial({ k, value, selected, label, onClick }: { k: keyof Adjust; value: 
 
 /** Réglages remis à zéro avant d'appliquer un preset : un preset ne cumule pas avec le précédent */
 const LOOK_ZERO = { ...Object.fromEntries(LOOK_KEYS.map((k) => [k, 0])), curve: undefined, hsl: undefined, grade: undefined, calib: undefined } as Partial<Adjust>;
-const GEO_KEYS = ["vertical", "horizontal", "rotate"] as const;
+const GEO_KEYS = ["rotate", "vertical", "horizontal"] as const;
 
 /** Réglette graduée : on glisse le doigt, la règle défile sous le repère fixe, la valeur change en direct. */
 function Ruler({ value, min, max, onStart, onChange, onReset }: { value: number; min: number; max: number; onStart: () => void; onChange: (v: number) => void; onReset: () => void }) {
