@@ -190,7 +190,9 @@ export function Vrac({ destId, posts, blocs, onOpenPost }: {
     if (!p) return "Carrousel";
     const fb = feedBlocs.find((f) => f.bloc.id === p.bloc_id);
     if (!fb) return p.slot_label || p.title || "Carrousel";
-    return `Post ${fb.num.get(p.id) ?? "?"}.${fb.index}`;
+    // Même numéro que dans le feed : la case du post, comptée de 1 (en haut à gauche) à 9
+    const c = fb.cells.findIndex((x) => x?.id === p.id);
+    return `Post ${c >= 0 ? c + 1 : "?"}.${fb.index}`;
   };
   /** Enregistre le tri (point, commentaire, suggestion) pour les photos choisies. Ne supprime ni ne déplace rien. */
   async function trier(ids: string[], dbPatch: Record<string, unknown>) {
