@@ -347,8 +347,13 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   }, [tab, bmp, presets, a.crop, a.rot90, a.ratio, a.orient]);
 
   // Le réglage sélectionné se place au centre de la rangée, les autres de part et d'autre
+  // Calcul direct du défilement horizontal de la seule rangée (sans faire bouger la page ni le panneau)
   useEffect(() => {
-    document.querySelector<HTMLElement>(".pe .pe-dials .pe-dial.on")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    const row = document.querySelector<HTMLElement>(".pe .pe-dials");
+    const on = row?.querySelector<HTMLElement>(".pe-dial.on");
+    if (!row || !on) return;
+    const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+    row.scrollTo({ left: row.scrollLeft + (b.left + b.width / 2) - (r.left + r.width / 2), behavior: "smooth" });
   }, [sel, geoSel, tab]);
 
   async function save() {

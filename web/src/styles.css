@@ -1132,6 +1132,9 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-foot { gap: 18px; }
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
 .pe-panel { height: auto; max-height: 34vh; padding: 6px 14px calc(4px + env(safe-area-inset-bottom)); gap: 4px; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+/* Ligne « Annuler mes changements / Tout remettre à zéro » : resserrée pour ne pas laisser de vide avant la barre du bas */
+.pe-foot { margin: -4px 0 0; min-height: 0; gap: 14px; line-height: 1; padding: 0; }
+.pe-foot .pe-reset { padding: 0; line-height: 1.2; }
 .pe-dial-auto { flex: 0 0 48px; font: 600 13px var(--sans); background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; }
 .pe-dial-auto.on { box-shadow: 0 0 0 2px #D9B45A; }
 .pe-dial-auto:disabled { opacity: .45; }
