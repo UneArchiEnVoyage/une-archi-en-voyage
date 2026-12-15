@@ -291,6 +291,9 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [fmtOpen, setFmtOpen] = useState(false);
   // À l'ouverture, Auto est au centre ; toucher un réglage quitte Auto
   const [autoFocus, setAutoFocus] = useState(true);
+  // Intensité de la retouche automatique (curseur 0 à 100 %) et résultat calculé une seule fois
+  const [autoAmt, setAutoAmt] = useState(100);
+  const [autoVals, setAutoVals] = useState<Partial<Adjust> | null>(null);
   const [view, setView] = useState<CropView | null>(null);
   const emitted = useRef<Crop | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -401,8 +404,20 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   function auto() {
     if (!bmp) return;
     if (autoBefore) { setA(autoBefore); setAutoBefore(null); return; }
+    const vals = autoVals ?? autoLook(bmp);
+    setAutoVals(vals);
     setAutoBefore(a);
-    setA({ ...a, ...autoLook(bmp) });
+    setA({ ...a, ...scaleLook(vals, autoAmt) });
+  }
+  // Curseur de la retouche automatique : applique la retouche à l'intensité demandée (sans l'ajouter à l'annulation)
+  function autoSet(pct: number) {
+    if (!bmp) return;
+    setAutoAmt(pct);
+    const vals = autoVals ?? autoLook(bmp);
+    if (!autoVals) setAutoVals(vals);
+    const base = autoBefore ?? a;
+    if (!autoBefore) setAutoBefore(a);
+    setA0({ ...base, ...scaleLook(vals, pct) });
   }
   async function importLr(files: FileList | null) {
     if (!files?.length) return;
@@ -528,7 +543,11 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
                   <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => { setAutoFocus(false); setSel(s.k); }} />
                 ))}
               </div>
-              {!autoFocus && (
+              {autoFocus ? (
+                <Ruler value={autoAmt} min={0} max={100}
+                  onStart={() => setHistory((h) => [...h.slice(-40), a])}
+                  onChange={(v) => autoSet(v)} onReset={() => autoSet(100)} />
+              ) : (
                 <Ruler value={a[it.k] as number} min={it.min ?? -100} max={it.max ?? 100}
                   onStart={() => setHistory((h) => [...h.slice(-40), a])}
                   onChange={(v) => setA0({ ...a, [it.k]: v })} onReset={() => setA({ ...a, [it.k]: 0 })} />
@@ -710,6 +729,13 @@ const LOOK_ZERO = { ...Object.fromEntries(LOOK_KEYS.map((k) => [k, 0])), curve: 
 const GEO_KEYS = ["rotate", "vertical", "horizontal"] as const;
 
 /** Réglette graduée : on glisse le doigt, la règle défile sous le repère fixe, la valeur change en direct. */
+// Multiplie chaque réglage numérique de la retouche automatique par l'intensité (0 à 100 %)
+function scaleLook(vals: Partial<Adjust>, pct: number): Partial<Adjust> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(vals)) out[k] = typeof v === "number" ? v * pct / 100 : v;
+  return out as Partial<Adjust>;
+}
+
 function Ruler({ value, min, max, onStart, onChange, onReset }: { value: number; min: number; max: number; onStart: () => void; onChange: (v: number) => void; onReset: () => void }) {
   const drag = useRef<{ x: number; v: number } | null>(null);
   const PX = 4; // pixels par unité
