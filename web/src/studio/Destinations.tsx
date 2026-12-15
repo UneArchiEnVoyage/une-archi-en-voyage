@@ -542,7 +542,7 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
   const range = dates.length ? (dates.length === 1 || fmt(dates[0]) === fmt(dates[dates.length - 1]) ? fmt(dates[0]) : `${fmt(dates[0])} → ${fmt(dates[dates.length - 1])}`) : null;
   const undated = live.filter((p) => !p.scheduled_at).length;
   // Glisser une case (maintien 0,4 s) : sur une case vide = déplacer, sur une case prise = échanger, sur « À trier » = renvoyer les photos
-  const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; over: string | null; x: number; y: number } | null>(null);
   const press = useRef<{ id: string; x: number; y: number; timer: number } | null>(null);
   const justDropped = useRef(false);
   const dragRef = useRef(drag);
@@ -568,7 +568,7 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
   useEffect(() => {
     if (!drag) return;
     const keyAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-key]")?.dataset.key ?? null;
-    const move = (e: PointerEvent) => { const k = keyAt(e.clientX, e.clientY); setDrag((x) => (x ? { ...x, over: k } : x)); };
+    const move = (e: PointerEvent) => { const k = keyAt(e.clientX, e.clientY); setDrag((x) => (x ? { ...x, x: e.clientX, y: e.clientY, over: k } : x)); };
     const up = () => {
       const x = dragRef.current;
       setDrag(null);
@@ -592,7 +592,7 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
   const pressProps = (id: string) => ({
     onPointerDown: (e: React.PointerEvent) => {
       const x = e.clientX, y = e.clientY;
-      press.current = { id, x, y, timer: window.setTimeout(() => { press.current = null; setDrag({ id, over: null }); }, 380) };
+      press.current = { id, x, y, timer: window.setTimeout(() => { press.current = null; try { navigator.vibrate?.(15); } catch { /* rien */ } setDrag({ id, over: null, x, y }); }, 380) };
     },
     onPointerMove: (e: React.PointerEvent) => {
       const pr = press.current;
@@ -614,6 +614,7 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
       <textarea className="bloc-notes" rows={2} value={notes} placeholder="Notes du bloc : l'idée, l'ambiance, le fil conducteur…"
         onChange={(e) => setNotes(e.target.value)}
         onBlur={() => { if (notes !== (bloc.notes ?? "")) supabase.from("blocs").update({ notes: notes.trim() || null }).eq("id", bloc.id).then(() => undefined); }} />
+      {drag && (() => { const dp = live.find((p) => p.id === drag.id); return dp ? <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}><Photo src={dp.photos[0]} label={dp.slot_label || dp.title || "Post"} /></div> : null; })()}
       {drag && <div data-key="trier" className={`feed-drop-trier ${drag.over === "trier" ? "over" : ""}`}>Déposer ici : renvoyer les photos dans « À trier »</div>}
       <div className="bloc-nine fiche-grid">
         {cells.slice(0, 9).map((p, d) => p ? (
