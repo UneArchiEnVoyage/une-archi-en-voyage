@@ -1387,3 +1387,5 @@ body:has(.vrac-ghost) { overflow: hidden; touch-action: none; -webkit-user-selec
 .nine-cell img { pointer-events: none; }
 .nine-cell.lifted { opacity: .5; }
 .nine-cell.over { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Mêmes règles que dans Organiser : une photo ne se « prend » pas comme une image à glisser */
+.nine-cell img, .nine-cell .photo-img { -webkit-user-drag: none; user-select: none; }
