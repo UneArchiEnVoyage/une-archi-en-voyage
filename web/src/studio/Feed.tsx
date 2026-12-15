@@ -117,6 +117,15 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
   async function dropPost(id: string, overKey: string) {
     const moving = posts.find((p) => p.id === id);
     if (!moving || overKey === id) return;
+    if (overKey === "trier") {
+      // Les photos du carrousel repartent dans « À trier » ; le carrousel reste, vide. Rien n'est supprimé.
+      const { error: e1 } = await supabase.from("vrac_photos").update({ post_id: null }).eq("post_id", id);
+      if (e1) { alert("Les photos n'ont pas pu revenir dans « À trier ». Réessayez."); return; }
+      const { error: e2 } = await supabase.from("posts").update({ photos: [] }).eq("id", id);
+      if (e2) { alert("Le carrousel n'a pas pu être vidé. Réessayez."); return; }
+      setPosts((all) => all.map((p) => (p.id === id ? { ...p, photos: [] } : p)));
+      return;
+    }
     const updates = new Map<string, Partial<Post>>();
 
     let blocKey: string | null = null;
@@ -348,6 +357,8 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
           <button className="btn primary" onClick={() => onOpen({})}><Icon name="plus" size={18} /> Préparer un post</button>
         </div>
       ) : (
+        <>
+          {drag && <div data-key="trier" className={`feed-drop-trier ${drag.over === "trier" ? "over" : ""}`}>Déposer ici : renvoyer les photos dans « À trier »</div>}
         <ul className={`feed ${mode === "apercu" ? "apercu" : ""} ${picked ? "picking" : ""}`}>
           {cells.map((c) => {
             if (c.kind === "label") {
@@ -423,6 +434,7 @@ export function Feed({ posts, blocs, destinations, setPosts, setBlocs, onOpen, o
             </>
           )}
         </ul>
+        </>
       )}
       {toast && (
         <div className="feed-toast" role="status">
