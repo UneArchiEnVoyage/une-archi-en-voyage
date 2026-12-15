@@ -527,7 +527,6 @@ function StopEditor({ d, stop, siblings, nDays, onMove, onClose }: {
             ))}
           </div>
         </div>
-        <label className="field"><span>Note</span><textarea rows={2} value={s.note ?? ""} onChange={(e) => set({ note: e.target.value })} placeholder="Marché de Noël, déjeuner suédois…" /></label>
         <label className="field"><span>Idée de prise de vue</span><textarea rows={2} value={s.shot ?? ""} onChange={(e) => set({ shot: e.target.value })} placeholder="Façades colorées depuis le coin de la place, lumière du matin" /></label>
         <details className="itin-more" open={!!(stop.category || stop.price != null || stop.website || stop.booking_url || stop.opening_hours)}>
           <summary>Infos pratiques</summary>
