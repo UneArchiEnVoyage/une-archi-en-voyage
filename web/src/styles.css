@@ -1143,7 +1143,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-dials { display: flex; gap: 10px; overflow-x: auto; padding: 2px 4px 2px calc(50% - 24px); scrollbar-width: none; }
 .pe-dials::-webkit-scrollbar { display: none; }
 /* Espace de fin : le dernier réglage peut aussi se placer au centre */
-.pe-dials::after { content: ""; flex: 0 0 calc(50% - 24px); }
+.pe-dials::after { content: ""; flex: 0 0 calc(50vw - 24px); }
 .pe-dial { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid #6b5358; background: none; color: #F7EFEA; font-size: 17px; display: grid; place-items: center; }
 /* Anneau de progression façon Apple : neutre à zéro, arc doré proportionnel à la valeur */
 .pe-dial-ring { position: relative; border: 0; background: none; padding: 0; }
