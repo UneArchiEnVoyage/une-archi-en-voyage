@@ -439,17 +439,13 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         {bmp && !cropping && !erasing && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
       </div>
       <div className="pe-panel">
-        {tab === "light" && (
-          <div className="pe-subrow">
-            <button className={`pe-wand ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"}>✦</button>
-          </div>
-        )}
         {tab === "light" && (() => {
           const items = REGLAGE_KEYS.map((k) => GROUPS.flatMap((g) => g.items).find((s) => s.k === k)!).filter(Boolean);
           const it = items.find((s) => s.k === sel) ?? items[0];
           return (
             <>
               <div className="pe-dials">
+                <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
                 {items.map((s) => (
                   <button key={s.k} className={`pe-dial ${it.k === s.k ? "on" : ""} ${(a[s.k] as number) !== 0 ? "mod" : ""}`} onClick={() => setSel(s.k)} aria-label={s.label} title={s.label}><DialIcon k={s.k} /></button>
                 ))}

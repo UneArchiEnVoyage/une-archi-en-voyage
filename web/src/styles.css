@@ -1071,7 +1071,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 
 /* ═════ Atelier de retouche ═════ */
 .pe { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto 1fr auto auto; background: #1d1012; color: #F7EFEA; }
-.pe-top { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
+.pe-top { display: flex; align-items: center; justify-content: space-between; padding: calc(6px + env(safe-area-inset-top)) 14px 6px; }
 .pe-top b { font: italic 500 20px var(--serif); }
 .pe-top .link-btn { color: #D9C3BB; }
 .pe-stage { position: relative; min-height: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -1131,18 +1131,21 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-preset .x { padding: 7px 10px; color: #b9a39c; border-left: 1px solid #4a3034; }
 .pe-foot { gap: 18px; }
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
-.pe-panel { height: clamp(240px, 36vh, 300px); overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+.pe-panel { height: clamp(170px, 28vh, 230px); padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); gap: 4px; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+.pe-dial-auto { flex: 0 0 38px; font: 600 11px var(--sans); background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; }
+.pe-dial-auto.on { box-shadow: 0 0 0 2px #D9B45A; }
+.pe-dial-auto:disabled { opacity: .45; }
 .pe-panel > * { flex: none; min-height: max-content; }
 /* Boutons circulaires et réglette graduée (façon Apple Photos) */
-.pe-dials { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
+.pe-dials { display: flex; gap: 8px; overflow-x: auto; padding: 0 2px; scrollbar-width: none; }
 .pe-dials::-webkit-scrollbar { display: none; }
-.pe-dial { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #6b5358; background: none; color: #F7EFEA; font-size: 17px; display: grid; place-items: center; }
+.pe-dial { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid #6b5358; background: none; color: #F7EFEA; font-size: 17px; display: grid; place-items: center; }
 .pe-dial.on { border-color: #D9B45A; }
 .pe-dial.mod { box-shadow: inset 0 0 0 2px rgba(217, 180, 90, .55); }
-.pe-dial-name { text-align: center; margin: 2px 0 0; font-size: 13px; color: #F7EFEA; }
-.pe-ruler { position: relative; height: 56px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-.pe-ruler-track { position: absolute; left: 50%; top: 14px; height: 34px; background-image: repeating-linear-gradient(to right, #F7EFEA 0 1.5px, transparent 1.5px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .45) 0 1px, transparent 1px 4px); background-size: 100% 34px, 100% 12px; background-repeat: no-repeat; background-position: left top, left bottom; }
-.pe-ruler-mark { position: absolute; left: 50%; top: 10px; width: 2px; height: 42px; margin-left: -1px; background: #D9B45A; border-radius: 1px; }
+.pe-dial-name { text-align: center; margin: 0; font-size: 12px; line-height: 1.2; color: #F7EFEA; }
+.pe-ruler { position: relative; height: 46px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pe-ruler-track { position: absolute; left: 50%; top: 8px; height: 28px; background-image: repeating-linear-gradient(to right, #F7EFEA 0 1.5px, transparent 1.5px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .45) 0 1px, transparent 1px 4px); background-size: 100% 28px, 100% 10px; background-repeat: no-repeat; background-position: left top, left bottom; }
+.pe-ruler-mark { position: absolute; left: 50%; top: 5px; width: 2px; height: 36px; margin-left: -1px; background: #D9B45A; border-radius: 1px; }
 .pe-ruler-val { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 12px; color: #D9B45A; }
 /* Presets : miniatures défilantes avec le nom dessous */
 .pe-thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
@@ -1151,7 +1154,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-thumbs img, .pe-thumb-wait { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 2px solid transparent; background: #3a2328; display: block; }
 .pe-thumbs button.on img { border-color: #D9B45A; }
 /* Barre du bas tout en bas de l'écran, comme Apple */
-.pe-tabs { min-height: 62px; background: #2a171a; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #3a2328; }
+.pe-tabs { min-height: 50px; background: #2a171a; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid #3a2328; }
 /* Tous les onglets restent visibles (téléphone compris), sur plusieurs lignes au lieu de défiler hors de vue */
 .pe-tabs { flex-wrap: wrap; overflow: visible; }
 .pe-tabs .pe-auto { background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; font-weight: 600; }
