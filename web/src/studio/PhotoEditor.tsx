@@ -19,13 +19,13 @@ export type Crop = { x: number; y: number; w: number; h: number };
 export type Adjust = {
   exposure: number; brightness: number; contrast: number; highlights: number; shadows: number; whites: number; blacks: number;
   saturation: number; vibrance: number; temperature: number; tint: number; sharpness: number;
-  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "3:4" | "1:1" | "16:9" | "9:16"; orient?: "portrait" | "paysage"; crop: Crop;
+  vertical: number; horizontal: number; rotate: number; rot90: number; ratio: "free" | "orig" | "4:5" | "3:4" | "1:1" | "16:9" | "9:16"; orient?: "portrait" | "paysage"; flip?: boolean; crop: Crop;
   curve?: Curves; hsl?: Hsl; grade?: Grade; calib?: Calib;
   erase?: Erase; // gomme : propre à chaque photo, jamais copiée par un preset
 };
 export const ZERO: Adjust = {
   exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 0, vibrance: 0, temperature: 0, tint: 0, sharpness: 0,
-  vertical: 0, horizontal: 0, rotate: 0, rot90: 0, ratio: "orig", crop: { x: 0, y: 0, w: 1, h: 1 },
+  vertical: 0, horizontal: 0, rotate: 0, rot90: 0, flip: false, ratio: "orig", crop: { x: 0, y: 0, w: 1, h: 1 },
 };
 const LOOK_KEYS = ["exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks", "saturation", "vibrance", "temperature", "tint", "sharpness"] as const;
 const ADV_KEYS = ["curve", "hsl", "grade", "calib"] as const;
@@ -54,7 +54,7 @@ const GROUPS: { id: string; label: string; items: S[] }[] = [
 const VS = `attribute vec2 p; varying vec2 v; void main(){ v = p; gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision highp float;
 varying vec2 v; uniform sampler2D img; uniform vec2 texel;
-uniform float va, kx, ky, rot, zoom, rot90; uniform vec4 crop;
+uniform float va, kx, ky, rot, zoom, rot90, flip; uniform vec4 crop;
 uniform float exposure, brightness, contrast, highlights, shadows, whites, blacks, saturation, vibrance, temperature, tint, sharp;
 uniform sampler2D curve; uniform float useCurve, useHsl, useGrade;
 uniform mat3 calib; uniform float hc[9]; uniform float hH[9]; uniform float hS[9]; uniform float hL[9];
@@ -79,6 +79,8 @@ void main(){
   if (rot90 > 0.5 && rot90 < 1.5) r = vec2(u.y, 1.0 - u.x);
   else if (rot90 > 1.5 && rot90 < 2.5) r = vec2(1.0 - u.x, 1.0 - u.y);
   else if (rot90 > 2.5) r = vec2(1.0 - u.y, u.x);
+  // Retournement horizontal (effet miroir)
+  if (flip > 0.5) r.x = 1.0 - r.x;
   vec3 col = tap(r);
   if (sharp > 0.0) {
     vec3 blur = (tap(r + vec2(texel.x, 0.0)) + tap(r - vec2(texel.x, 0.0)) + tap(r + vec2(0.0, texel.y)) + tap(r - vec2(0.0, texel.y))) * 0.25;
@@ -181,6 +183,7 @@ export function render(canvas: HTMLCanvasElement, bmp: ImageBitmap, a: Adjust, f
   const u = (n: string) => gl.getUniformLocation(st.prog, n);
   gl.uniform1f(u("va"), va); gl.uniform1f(u("kx"), kx); gl.uniform1f(u("ky"), ky); gl.uniform1f(u("rot"), rot); gl.uniform1f(u("zoom"), zoom);
   gl.uniform1f(u("rot90"), ((a.rot90 % 4) + 4) % 4);
+  gl.uniform1f(u("flip"), a.flip ? 1 : 0);
   gl.uniform4f(u("crop"), crop.x, crop.y, crop.w, crop.h);
   gl.uniform2f(u("texel"), 1 / bmp.width, 1 / bmp.height);
   const n = (k: keyof Adjust, f = 1) => gl.uniform1f(u(k === "sharpness" ? "sharp" : k), (Number(a[k]) / 100) * f);
@@ -284,7 +287,10 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [activePreset, setActivePreset] = useState<string | null>(null);
   function applyPreset(p: Preset) { setA({ ...a, ...LOOK_ZERO, ...lookOf(p.settings) }); setActivePreset(p.id); }
-  const [geoSel, setGeoSel] = useState<keyof Adjust>("vertical");
+  const [geoSel, setGeoSel] = useState<keyof Adjust>("rotate");
+  const [fmtOpen, setFmtOpen] = useState(false);
+  const [view, setView] = useState<CropView | null>(null);
+  const emitted = useRef<Crop | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [hslSel, setHslSel] = useState(0);
   const [brush, setBrush] = useState(0.025);
@@ -317,7 +323,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     if (!c || !bmp) return;
     const base = compare ? bmp : erased ?? bmp;
     // Pendant la gomme, on montre la photo entière et droite : le pinceau suit exactement la photo d'origine
-    const shown = compare ? withDefaults({ crop: a.crop, rot90: a.rot90, ratio: a.ratio }) : erasing ? { ...a, vertical: 0, horizontal: 0, rotate: 0, rot90: 0 } : a;
+    const shown = compare ? withDefaults({ crop: a.crop, rot90: a.rot90, ratio: a.ratio }) : erasing ? { ...a, vertical: 0, horizontal: 0, rotate: 0, rot90: 0 } : cropping ? { ...a, crop: ZERO.crop } : a;
     // Recadrage : le cadre a toujours la taille du format choisi, et la photo affichée est la partie recadrée
     const oa = erasing ? bmp.width / bmp.height : outAspect(bmp, shown);
     const W = Math.min(1400, Math.max(bmp.width, bmp.height));
@@ -345,6 +351,19 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     })();
     return () => { alive = false; };
   }, [tab, bmp, presets, a.crop, a.rot90, a.ratio, a.orient]);
+
+  // Recadrage : la photo entière et le cadre sont placés d'après le recadrage enregistré.
+  // Le cadre est réinitialisé seulement quand le format, la rotation ou le recadrage change hors des gestes (annulation, nouveau format).
+  const fullA = bmp ? outAspect(bmp, { ...a, crop: ZERO.crop }) : 1;
+  const cropKey = `${a.ratio}|${a.orient ?? ""}|${a.rot90}`;
+  const viewKey = useRef("");
+  useEffect(() => {
+    const el = stage.current;
+    if (!cropping || !bmp || !el) return;
+    if (view && emitted.current === a.crop && viewKey.current === cropKey) return;
+    emitted.current = a.crop; viewKey.current = cropKey;
+    setView(initView(el.clientWidth, el.clientHeight, fullA, a.crop));
+  }, [cropping, bmp, a.crop, cropKey]);
 
   // Le réglage sélectionné se place au centre de la rangée, les autres de part et d'autre
   // Calcul direct du défilement horizontal de la seule rangée (sans faire bouger la page ni le panneau)
@@ -439,11 +458,23 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         <button className="pe-ok" onClick={save} disabled={!bmp || saving || !changed}>{saving ? "…" : "OK"}</button>
       </div>
       <div ref={stage} className="pe-stage" onPointerDown={() => !cropping && !erasing && setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
+        {cropping && (
+          <div className="pe-ctop">
+            <button className="pe-tool" onClick={() => setA({ ...a, flip: !a.flip })} aria-label="Retournement horizontal" title="Retournement horizontal"><IconFlip /></button>
+            <button className="pe-tool" onClick={() => setA({ ...a, rot90: (a.rot90 + 1) % 4, crop: ZERO.crop, ratio: "orig" })} aria-label="Rotation de 90°" title="Rotation de 90°"><IconRotate /></button>
+            <span className="pe-grow" />
+            <button className={`pe-tool ${fmtOpen ? "on" : ""}`} onClick={() => setFmtOpen((o) => !o)} aria-label="Proportions" title="Proportions"><IconRatio /></button>
+          </div>
+        )}
         {err ? <p className="pe-err">{err}</p> : bmp ? (
-          <div className="pe-frame" style={fit ? { width: fit.w, height: fit.h } : undefined}>
-            <canvas ref={canvas} />
+          <div className={cropping ? "pe-frame pe-frame-crop" : "pe-frame"} style={!cropping && fit ? { width: fit.w, height: fit.h } : undefined}>
+            <canvas ref={canvas} style={cropping && view ? { position: "absolute", left: view.img.x, top: view.img.y, width: view.img.w, height: view.img.h } : undefined} />
             {erasing && <EraseBox brush={brush} onStroke={(st) => setA({ ...a, erase: [...(a.erase ?? []), st] })} />}
-            {cropping && <CropBox a={a} va={srcAspectOf(bmp, a)} onChange={(crop) => setA0({ ...a, crop })} onStart={() => setHistory((h) => [...h.slice(-40), a])} />}
+            {cropping && view && (
+              <CropBox view={view} setView={setView} va={fullA} ratio={ratioOf(a)}
+                onStart={() => setHistory((h) => [...h.slice(-40), a])}
+                onChange={(crop) => { emitted.current = crop; setA0({ ...a, crop }); }} />
+            )}
           </div>
         ) : <span className="spinner" />}
         {bmp && !cropping && !erasing && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
@@ -454,13 +485,13 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
           const it = items.find((s) => s.k === sel) ?? items[0];
           return (
             <>
+              <p className="pe-dial-name">{it.label}</p>
               <div className="pe-dials">
                 <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
                 {items.map((s) => (
                   <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => setSel(s.k)} />
                 ))}
               </div>
-              <p className="pe-dial-name">{it.label}</p>
               <Ruler value={a[it.k] as number} min={it.min ?? -100} max={it.max ?? 100}
                 onStart={() => setHistory((h) => [...h.slice(-40), a])}
                 onChange={(v) => setA0({ ...a, [it.k]: v })} onReset={() => setA({ ...a, [it.k]: 0 })} />
@@ -501,32 +532,32 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         )}
         {tab === "crop" && (
           <>
-            <div className="pe-dials">
-              {GEO_KEYS.map((k) => {
-                const s = GROUPS.flatMap((g) => g.items).find((x) => x.k === k)!;
-                return <Dial key={k} k={k} value={a[k] as number} selected={geoSel === k} label={s.label} onClick={() => setGeoSel(k)} />;
-              })}
-            </div>
-            <p className="pe-dial-name">{GROUPS.flatMap((g) => g.items).find((x) => x.k === geoSel)?.label}</p>
-            <Ruler value={a[geoSel] as number} min={-100} max={100}
-              onStart={() => setHistory((h) => [...h.slice(-40), a])}
-              onChange={(v) => setA0({ ...a, [geoSel]: v })} onReset={() => setA({ ...a, [geoSel]: 0 })} />
-            <div className="pe-formats">
-              {([["free", "Libre"], ["orig", "Original"], ["4:5", "4:5"], ["3:4", "3:4"], ["1:1", "Carré"], ["16:9", "16:9"], ["9:16", "9:16"]] as const).map(([k, l]) => (
-                <button key={k} className={a.ratio === k ? "on" : ""} onClick={() => setRatio(k)}>{l}</button>
-              ))}
-            </div>
-            <div className="pe-row">
-              <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 3) % 4, crop: ZERO.crop, ratio: "orig" })}>⟲ 90°</button>
-              <button className="btn ghost small" onClick={() => setA({ ...a, rot90: (a.rot90 + 1) % 4, crop: ZERO.crop, ratio: "orig" })}>⟳ 90°</button>
-            </div>
-            {a.ratio !== "free" && a.ratio !== "orig" && (
-              <div className="pe-row">
-                <button className={`btn ghost small ${(a.orient ?? "") !== "paysage" && (ratioOf({ ...a, orient: "portrait" }) ?? 0) <= 1 ? "on" : ""}`} onClick={() => setOrient("portrait")}>▯ Portrait</button>
-                <button className={`btn ghost small ${ratioOf({ ...a, orient: "paysage" }) !== null && (ratioOf({ ...a, orient: "paysage" }) as number) >= 1 ? "on" : ""}`} onClick={() => setOrient("paysage")}>▭ Paysage</button>
-              </div>
+            {fmtOpen ? (
+              <>
+                <div className="pe-orient">
+                  <button className={`pe-oicon ${ratioOf(a) !== null && (ratioOf(a) as number) < 1 ? "on" : ""}`} onClick={() => setOrient("portrait")} aria-label="Portrait" title="Portrait"><IconPortrait /></button>
+                  <button className={`pe-oicon ${ratioOf(a) !== null && (ratioOf(a) as number) > 1 ? "on" : ""}`} onClick={() => setOrient("paysage")} aria-label="Paysage" title="Paysage"><IconLandscape /></button>
+                </div>
+                <div className="pe-formats pe-formats-row">
+                  {([["orig", "Original"], ["free", "Forme libre"], ["1:1", "Carré"], ["4:5", "4:5"], ["3:4", "3:4"], ["16:9", "16:9"], ["9:16", "9:16"]] as const).map(([k, l]) => (
+                    <button key={k} className={a.ratio === k ? "on" : ""} onClick={() => setRatio(k)}>{l}</button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="pe-dial-name">{GROUPS.flatMap((g) => g.items).find((x) => x.k === geoSel)?.label}</p>
+                <div className="pe-dials">
+                  {GEO_KEYS.map((k) => {
+                    const s = GROUPS.flatMap((g) => g.items).find((x) => x.k === k)!;
+                    return <Dial key={k} k={k} value={a[k] as number} selected={geoSel === k} label={s.label} onClick={() => setGeoSel(k)} />;
+                  })}
+                </div>
+                <Ruler value={a[geoSel] as number} min={-100} max={100}
+                  onStart={() => setHistory((h) => [...h.slice(-40), a])}
+                  onChange={(v) => setA0({ ...a, [geoSel]: v })} onReset={() => setA({ ...a, [geoSel]: 0 })} />
+              </>
             )}
-            <p className="pe-small">Glissez la photo pour la placer dans le cadre, pincez avec deux doigts pour zoomer. Tirez les coins pour changer la taille du cadre.</p>
           </>
         )}
         {tab === "presets" && (
@@ -657,6 +688,7 @@ function Ruler({ value, min, max, onStart, onChange, onReset }: { value: number;
       onDoubleClick={onReset}>
       <div className="pe-ruler-track" style={{ width: (max - min) * PX, transform: `translateX(${-(value - min) * PX}px)` }} />
       <div className="pe-ruler-mark" />
+      <div className="pe-ruler-zero" style={{ left: `calc(50% + ${-value * PX}px)` }} title="Zéro" />
     </div>
   );
 }
@@ -692,43 +724,76 @@ function EraseBox({ brush, onStroke }: { brush: number; onStroke: (e: { s: { x: 
   );
 }
 
-/** Cadre de recadrage : coins à tirer, cadre à déplacer ; format imposé si choisi. */
-function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange: (c: Crop) => void; onStart: () => void }) {
+/** Recadrage : la photo entière est affichée ; le cadre reste à la même taille à l'écran, et seule la photo bouge derrière lui.
+ *  Toutes les coordonnées sont en pixels écran, relatives à la zone de la photo. */
+type CropView = { img: Crop; fr: Crop };
+const inside = (r: Crop, img: Crop) => r.x >= img.x - 0.5 && r.y >= img.y - 0.5 && r.x + r.w <= img.x + img.w + 0.5 && r.y + r.h <= img.y + img.h + 0.5;
+/** La photo couvre toujours le cadre : jamais de vide à l'intérieur */
+function coverImg(img: Crop, fr: Crop): Crop {
+  let { x, y, w, h } = img;
+  const va = img.w / img.h;
+  if (w < fr.w) { w = fr.w; h = w / va; }
+  if (h < fr.h) { h = fr.h; w = h * va; }
+  x = Math.min(fr.x, Math.max(fr.x + fr.w - w, x));
+  y = Math.min(fr.y, Math.max(fr.y + fr.h - h, y));
+  return { x, y, w, h };
+}
+/** Cadre tiré par un coin ou un bord : la photo ne bouge pas, le format imposé est respecté */
+function resizeFrame(fr: Crop, img: Crop, mode: string, dx: number, dy: number, ratio: number | null): Crop {
+  const MIN = 40;
+  const hl = mode.includes("l"), hr = mode.includes("r"), ht = mode.includes("t"), hb = mode.includes("b");
+  let L = fr.x, R = fr.x + fr.w, T = fr.y, B = fr.y + fr.h;
+  if (hl) L = Math.min(Math.max(L + dx, img.x), R - MIN);
+  if (hr) R = Math.max(Math.min(R + dx, img.x + img.w), L + MIN);
+  if (ht) T = Math.min(Math.max(T + dy, img.y), B - MIN);
+  if (hb) B = Math.max(Math.min(B + dy, img.y + img.h), T + MIN);
+  if (!ratio) return { x: L, y: T, w: R - L, h: B - T };
+  const q: number = ratio;
+  const wDriven = hl || hr;
+  let w = R - L, h = B - T;
+  if (wDriven) h = w / q; else w = h * q;
+  const ax = hl ? R : hr ? L : (L + R) / 2, ay = ht ? B : hb ? T : (T + B) / 2;
+  const rc = (): Crop => ({ x: hl ? ax - w : hr ? ax : ax - w / 2, y: ht ? ay - h : hb ? ay : ay - h / 2, w, h });
+  let c = rc();
+  for (let i = 0; i < 300 && !inside(c, img); i++) {
+    if (wDriven) { w *= 0.99; h = w / q; } else { h *= 0.99; w = h * q; }
+    c = rc();
+  }
+  return c;
+}
+/** Vue initiale : le recadrage enregistré est centré dans la zone de travail, le plus grand possible */
+function initView(W: number, H: number, va: number, c: Crop): CropView {
+  const PAD = 14, TOP = 52, BOT = 10;
+  const AW = W - PAD * 2, AH = H - TOP - BOT;
+  const iw = Math.min(AW / c.w, (AH * va) / c.h);
+  const ih = iw / va;
+  const fw = c.w * iw, fh = c.h * ih;
+  const fr = { x: (W - fw) / 2, y: TOP + (AH - fh) / 2, w: fw, h: fh };
+  return { img: { x: fr.x - c.x * iw, y: fr.y - c.y * ih, w: iw, h: ih }, fr };
+}
+/** Recadrage enregistré, retrouvé depuis la position du cadre sur la photo */
+const cropOf = (v: CropView): Crop => ({ x: (v.fr.x - v.img.x) / v.img.w, y: (v.fr.y - v.img.y) / v.img.h, w: v.fr.w / v.img.w, h: v.fr.h / v.img.h });
+
+function CropBox({ view, setView, va, ratio, onChange, onStart }: { view: CropView; setView: (v: CropView) => void; va: number; ratio: number | null; onChange: (c: Crop) => void; onStart: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ mode: string; x: number; y: number; c: Crop } | null>(null);
-  const ratio = ratioOf(a);
-  const c = a.crop;
+  const drag = useRef<{ mode: string; x: number; y: number; v: CropView } | null>(null);
+  const emit = (v: CropView) => { setView(v); onChange(cropOf(v)); };
   const down = (mode: string) => (e: React.PointerEvent) => {
     e.stopPropagation(); onStart();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { mode, x: e.clientX, y: e.clientY, c: { ...c } };
+    drag.current = { mode, x: e.clientX, y: e.clientY, v: view };
   };
   const move = (e: React.PointerEvent) => {
-    const d = drag.current, el = box.current;
-    if (!d || !el) return;
-    const r = el.getBoundingClientRect();
-    // Le cadre montre déjà la partie recadrée : le glissement est converti en unités de la photo entière
-    const dx = (e.clientX - d.x) / r.width * d.c.w, dy = (e.clientY - d.y) / r.height * d.c.h;
-    let { x, y, w, h } = d.c;
-    const min = 0.08;
-    // La photo suit le doigt : le cadre (la fenêtre sur la photo) va dans le sens inverse
-    if (d.mode === "move") { x = Math.min(Math.max(0, x - dx), 1 - w); y = Math.min(Math.max(0, y - dy), 1 - h); }
-    else {
-      if (d.mode.includes("l")) { const nx = Math.min(Math.max(0, x + dx), x + w - min); w += x - nx; x = nx; }
-      if (d.mode.includes("r")) w = Math.min(Math.max(min, w + dx), 1 - x);
-      if (d.mode.includes("t")) { const ny = Math.min(Math.max(0, y + dy), y + h - min); h += y - ny; y = ny; }
-      if (d.mode.includes("b")) h = Math.min(Math.max(min, h + dy), 1 - y);
-      if (ratio) {
-        // Format imposé : la hauteur suit la largeur
-        h = (w * va) / ratio;
-        if (y + h > 1) { h = 1 - y; w = (h * ratio) / va; if (d.mode.includes("l")) x = d.c.x + d.c.w - w; }
-      }
-    }
-    onChange({ x, y, w, h });
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    // Glisser : la photo suit le doigt, le cadre reste en place
+    if (d.mode === "move") emit({ ...d.v, img: coverImg({ ...d.v.img, x: d.v.img.x + dx, y: d.v.img.y + dy }, d.v.fr) });
+    else emit({ ...d.v, fr: resizeFrame(d.v.fr, d.v.img, d.mode, dx, dy, ratio) });
   };
-  // Deux doigts : pincer pour zoomer, écarter ou rapprocher pour agrandir/réduire, glisser pour placer la photo
+  // Deux doigts : pincer pour zoomer sur la photo, le cadre ne bouge pas ; glisser déplace la photo
   const pts = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ d: number; m0x: number; m0y: number; c: Crop } | null>(null);
+  const pinch = useRef<{ d: number; m0x: number; m0y: number; v: CropView } | null>(null);
   const span = () => {
     const [p, q] = [...pts.current.values()];
     return { d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 };
@@ -737,20 +802,20 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
     const el = box.current, p = pinch.current;
     if (!el || !p) return;
     const r = el.getBoundingClientRect(), s = span();
-    const f = p.d / Math.max(s.d, 1);
-    let w = Math.min(1, Math.max(0.08, p.c.w * f)), h = Math.min(1, Math.max(0.08, p.c.h * f));
-    if (ratio) { h = (w * va) / ratio; if (h > 1) { h = 1; w = (h * ratio) / va; } }
-    // Le point de la photo sous les doigts reste sous les doigts : zoom centré sur les doigts, et glisser déplace la photo
-    const m1x = (s.mx - r.left) / r.width, m1y = (s.my - r.top) / r.height;
-    const ax = p.c.x + p.m0x * p.c.w, ay = p.c.y + p.m0y * p.c.h;
-    const x = Math.min(Math.max(0, ax - m1x * w), 1 - w), y = Math.min(Math.max(0, ay - m1y * h), 1 - h);
-    onChange({ x, y, w, h });
+    const f = s.d / Math.max(p.d, 1);
+    const w = Math.min(Math.max(p.v.img.w * f, p.v.fr.w), p.v.fr.w * 12);
+    const h = w / va;
+    // Le point de la photo sous les doigts reste sous les doigts
+    const m1x = s.mx - r.left, m1y = s.my - r.top;
+    const ax = (p.m0x - p.v.img.x) / p.v.img.w, ay = (p.m0y - p.v.img.y) / p.v.img.h;
+    emit({ ...p.v, img: coverImg({ x: m1x - ax * w, y: m1y - ay * h, w, h }, p.v.fr) });
   };
   const end = (e: React.PointerEvent) => {
     pts.current.delete(e.pointerId);
     if (pts.current.size < 2) pinch.current = null;
     if (pts.current.size === 0) drag.current = null;
   };
+  const fr = view.fr;
   return (
     <div ref={box} className="pe-crop"
       onPointerDownCapture={(e) => {
@@ -758,18 +823,27 @@ function CropBox({ a, va, onChange, onStart }: { a: Adjust; va: number; onChange
         if (pts.current.size === 2 && box.current) {
           onStart(); drag.current = null;
           const r = box.current.getBoundingClientRect(), s = span();
-          pinch.current = { d: s.d, m0x: (s.mx - r.left) / r.width, m0y: (s.my - r.top) / r.height, c: { ...c } };
+          pinch.current = { d: s.d, m0x: s.mx - r.left, m0y: s.my - r.top, v: view };
         }
       }}
+      onPointerDown={(e) => { if (pts.current.size === 1) down("move")(e); }}
       onPointerMove={(e) => {
         if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pinch.current && pts.current.size === 2) { pinchMove(); return; }
         move(e);
       }}
       onPointerUp={end} onPointerCancel={end}>
-      <div className="pe-crop-rect" style={{ left: 0, top: 0, width: "100%", height: "100%" }} onPointerDown={down("move")}>
-        {["tl", "tr", "bl", "br"].map((m) => <i key={m} className={`pe-h ${m}`} onPointerDown={down(m)} />)}
+      <div className="pe-crop-rect" style={{ left: fr.x, top: fr.y, width: fr.w, height: fr.h }} onPointerDown={down("move")}>
+        {["tl", "tr", "bl", "br", "l", "r", "t", "b"].map((m) => <i key={m} className={`pe-h ${m}`} onPointerDown={down(m)} />)}
       </div>
     </div>
   );
 }
+
+/* Pictogrammes de la barre du recadrage */
+const IC = { width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+function IconFlip() { return <svg {...IC}><path d="M12 3v18" strokeDasharray="2 2.5" /><path d="M9 7L3 12l6 5z" /><path d="M15 7l6 5-6 5z" /></svg>; }
+function IconRotate() { return <svg {...IC}><path d="M20 12a8 8 0 1 1-2.4-5.7" /><path d="M20 4v5h-5" /></svg>; }
+function IconRatio() { return <svg {...IC}><path d="M6 2v16h16M2 6h16v16" /></svg>; }
+function IconPortrait() { return <svg {...IC} width={26} height={26}><rect x="7" y="3" width="10" height="18" rx="2" /></svg>; }
+function IconLandscape() { return <svg {...IC} width={26} height={26}><rect x="3" y="7" width="18" height="10" rx="2" /></svg>; }

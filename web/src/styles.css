@@ -1150,9 +1150,33 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-dial-c { position: absolute; inset: 0; display: grid; place-items: center; color: #F7EFEA; }
 .pe-dial-c svg { width: 24px; height: 24px; }
 .pe-dial-num { font: 600 15px var(--sans); color: #F2C94C; }
+/* Repère du zéro sous la réglette */
+.pe-ruler-zero { position: absolute; top: 33px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #D9C3BB; pointer-events: none; }
+/* Barre d'outils du recadrage, au-dessus de la photo */
+.pe-ctop { position: absolute; top: 0; left: 0; right: 0; z-index: 4; display: flex; align-items: center; gap: 8px; padding: 4px 12px; }
+.pe-ctop .pe-grow { flex: 1; }
+.pe-tool { width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(42, 23, 26, .75); color: #F7EFEA; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.pe-tool.on { background: #F7EFEA; color: #3F1116; }
+.pe-tool svg { width: 22px; height: 22px; }
+/* Photo entière dans l'onglet Recadrage : la zone occupe tout l'écran, le cadre est positionné par le code */
+.pe-frame-crop { position: absolute; inset: 0; margin: 0; width: auto; height: auto; max-width: none; max-height: none; }
+.pe-orient { display: flex; justify-content: center; gap: 14px; }
+.pe-oicon { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid #6b5358; background: none; color: #F7EFEA; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.pe-oicon.on { background: #F7EFEA; color: #3F1116; border-color: #F7EFEA; }
+.pe-formats-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 4px; }
+.pe-formats-row::-webkit-scrollbar { display: none; }
+.pe-formats-row button { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: rgba(247, 239, 234, .08); color: #e8d9d3; font: 500 13px var(--sans); }
+.pe-formats-row button.on { background: #F7EFEA; color: #3F1116; }
+/* Poignées sur les bords du cadre (zones tactiles invisibles) */
+.pe-h.l, .pe-h.r { top: 18%; bottom: 18%; width: 22px; height: auto; border: 0; cursor: ew-resize; }
+.pe-h.l { left: -11px; }
+.pe-h.r { right: -11px; }
+.pe-h.t, .pe-h.b { left: 18%; right: 18%; width: auto; height: 22px; border: 0; cursor: ns-resize; }
+.pe-h.t { top: -11px; }
+.pe-h.b { bottom: -11px; }
 .pe-dial-name { text-align: center; margin: 0; font-size: 13px; line-height: 1.2; color: #F7EFEA; }
 .pe-ruler { position: relative; height: 40px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-.pe-ruler-track { position: absolute; left: 50%; top: 6px; height: 24px; background-image: repeating-linear-gradient(to right, #F7EFEA 0 1.5px, transparent 1.5px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .45) 0 1px, transparent 1px 4px); background-size: 100% 24px, 100% 9px; background-repeat: no-repeat; background-position: left top, left bottom; }
+.pe-ruler-track { position: absolute; left: 50%; top: 8px; height: 14px; background-image: repeating-linear-gradient(to right, rgba(247, 239, 234, .6) 0 1px, transparent 1px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .3) 0 1px, transparent 1px 4px); background-size: 100% 14px, 100% 6px; background-repeat: no-repeat; background-position: left top, left top; }
 .pe-ruler-mark { position: absolute; left: 50%; top: 4px; width: 2px; height: 32px; margin-left: -1px; background: #D9B45A; border-radius: 1px; }
 .pe-ruler-val { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 12px; color: #D9B45A; }
 /* Presets : miniatures défilantes avec le nom dessous */
