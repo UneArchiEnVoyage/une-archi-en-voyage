@@ -1371,3 +1371,5 @@ body:has(.vrac-ghost) { overflow: hidden; touch-action: none; -webkit-user-selec
 /* Barre du bas : 4 colonnes égales, chaque icône pile au centre de sa colonne */
 .pe-tabs { display: grid; grid-template-columns: repeat(4, 1fr); overflow: visible; }
 .pe-tabs button { width: 100%; max-width: none; flex: none; justify-self: center; }
+/* Barre du bas : icônes resserrées au centre (4 colonnes de 64 px, groupe centré) */
+.pe-tabs { grid-template-columns: repeat(4, 64px); justify-content: center; }
