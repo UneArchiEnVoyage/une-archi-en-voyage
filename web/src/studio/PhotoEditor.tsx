@@ -373,7 +373,8 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   useEffect(() => {
     const center = () => {
       const row = document.querySelector<HTMLElement>(".pe .pe-dials");
-      const on = (autoFocus && tab === "light" ? row?.querySelector<HTMLElement>(".pe-dial-auto") : null) ?? row?.querySelector<HTMLElement>(".pe-dial.on");
+      // Seuls les cercles de réglage comptent : la baguette aussi porte la classe « on » quand la retouche automatique est active
+      const on = (autoFocus && tab === "light" ? row?.querySelector<HTMLElement>(".pe-dial-auto") : null) ?? row?.querySelector<HTMLElement>(".pe-dial-ring.on");
       if (!row || !on) return;
       const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
       row.scrollLeft += (b.left + b.width / 2) - (r.left + r.width / 2);
