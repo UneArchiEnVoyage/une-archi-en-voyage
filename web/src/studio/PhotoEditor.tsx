@@ -426,13 +426,6 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         {bmp && !cropping && !erasing && <small className="pe-hint">{compare ? "Avant" : "Maintenez la photo pour voir l'avant"}</small>}
       </div>
       <div className="pe-panel">
-        <div className="pe-tabs">
-          {BOTTOM_TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
-              <TabIcon id={t.id} /><span>{t.label}</span>
-            </button>
-          ))}
-        </div>
         {tab === "light" && (
           <div className="pe-subrow">
             <button className={`pe-wand ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"}>✦</button>
@@ -535,6 +528,13 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
           {JSON.stringify(a) !== JSON.stringify(ZERO) && <button className="link-btn pe-reset" onClick={() => setA(ZERO)}>Tout remettre à zéro</button>}
           {source?.edit && <button className="link-btn pe-reset" onClick={restore}>Restaurer l'original</button>}
         </div>
+      </div>
+      <div className="pe-tabs">
+        {BOTTOM_TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+            <TabIcon id={t.id} /><span>{t.label}</span>
+          </button>
+        ))}
       </div>
     </div>,
     document.body,

@@ -1070,7 +1070,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .vrac-edit-tip { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 14px; border-radius: 14px; background: rgba(255,251,248,.95); color: var(--ink); font-size: 12.5px; text-align: center; }
 
 /* ═════ Atelier de retouche ═════ */
-.pe { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto 1fr auto; background: #1d1012; color: #F7EFEA; }
+.pe { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto 1fr auto auto; background: #1d1012; color: #F7EFEA; }
 .pe-top { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
 .pe-top b { font: italic 500 20px var(--serif); }
 .pe-top .link-btn { color: #D9C3BB; }
@@ -1133,7 +1133,8 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
 .pe-panel { height: clamp(240px, 36vh, 300px); overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
 .pe-panel > * { flex: none; min-height: max-content; }
-.pe-tabs { min-height: 62px; }
+/* Barre du bas tout en bas de l'écran, comme Apple */
+.pe-tabs { min-height: 62px; background: #2a171a; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #3a2328; }
 /* Tous les onglets restent visibles (téléphone compris), sur plusieurs lignes au lieu de défiler hors de vue */
 .pe-tabs { flex-wrap: wrap; overflow: visible; }
 .pe-tabs .pe-auto { background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; font-weight: 600; }
