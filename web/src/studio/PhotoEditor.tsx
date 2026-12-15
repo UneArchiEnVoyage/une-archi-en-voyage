@@ -399,10 +399,9 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   // La baguette applique la retouche automatique ; la reprendre une seconde fois la retire (retour aux réglages d'avant)
   function auto() {
     if (!bmp) return;
-    if (autoBefore) { setA(autoBefore); setAutoBefore(null); setNote("Retouche automatique retirée."); return; }
+    if (autoBefore) { setA(autoBefore); setAutoBefore(null); return; }
     setAutoBefore(a);
     setA({ ...a, ...autoLook(bmp) });
-    setNote("Retouche automatique appliquée : rappuyez sur ✦ pour la retirer (↶ pour annuler).");
   }
   async function importLr(files: FileList | null) {
     if (!files?.length) return;

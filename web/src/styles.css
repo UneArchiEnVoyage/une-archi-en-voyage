@@ -1071,7 +1071,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 
 /* ═════ Atelier de retouche ═════ */
 .pe { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto 1fr auto auto; background: #1d1012; color: #F7EFEA; }
-.pe-top { display: flex; align-items: center; justify-content: space-between; padding: calc(6px + env(safe-area-inset-top)) 14px 6px; }
+.pe-top { display: flex; align-items: center; justify-content: space-between; padding: calc(2px + env(safe-area-inset-top)) 14px 2px; }
 .pe-top b { font: italic 500 20px var(--serif); }
 .pe-top .link-btn { color: #D9C3BB; }
 .pe-stage { position: relative; min-height: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -1131,14 +1131,15 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-preset .x { padding: 7px 10px; color: #b9a39c; border-left: 1px solid #4a3034; }
 .pe-foot { gap: 18px; }
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
-.pe-panel { height: auto; max-height: 34vh; padding: 6px 14px calc(4px + env(safe-area-inset-bottom)); gap: 4px; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+.pe-panel { height: auto; max-height: 34vh; padding: 2px 12px calc(2px + env(safe-area-inset-bottom)); gap: 2px; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
 /* Ligne « Annuler mes changements / Tout remettre à zéro » : resserrée pour ne pas laisser de vide avant la barre du bas */
-.pe-foot { margin: -4px 0 0; min-height: 0; gap: 14px; line-height: 1; padding: 0; }
-.pe-foot .pe-reset { padding: 0; line-height: 1.2; }
+.pe-foot { margin: 2px 0 0; min-height: 0; gap: 16px; line-height: 1; padding: 0; }
+.pe-foot .pe-reset { padding: 0; line-height: 1.2; font-size: 11px; opacity: .8; }
 /* Retouche automatique (baguette) : beige translucide, jaune quand elle est active */
-.pe-dial-auto { flex: 0 0 48px; background: rgba(199, 183, 163, .38); color: #F7EFEA; border: 1.5px solid rgba(199, 183, 163, .7); display: grid; place-items: center; padding: 0; }
+.pe-dial-auto { flex: 0 0 48px; background: #C7B7A3; color: #3F1116; border: 2px solid #C7B7A3; display: grid; place-items: center; padding: 0; }
 .pe-dial-auto svg { width: 24px; height: 24px; }
-.pe-dial-auto.on { background: #D9B45A; color: #3F1116; border-color: #D9B45A; }
+/* Active : le contour entier devient jaune, le fond reste beige */
+.pe-dial-auto.on { border-color: #D9B45A; }
 .pe-dial-auto:disabled { opacity: .45; }
 .pe-panel > * { flex: none; min-height: max-content; }
 /* Boutons circulaires et réglette graduée (façon Apple Photos) */
@@ -1190,7 +1191,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-thumbs img, .pe-thumb-wait { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 2px solid transparent; background: #3a2328; display: block; }
 .pe-thumbs button.on img { border-color: #D9B45A; }
 /* Barre du bas tout en bas de l'écran, comme Apple */
-.pe-tabs { min-height: 50px; background: #2a171a; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid #3a2328; }
+.pe-tabs { min-height: 44px; background: #2a171a; padding: 2px 8px calc(2px + env(safe-area-inset-bottom)); border-top: 1px solid #3a2328; }
 /* Tous les onglets restent visibles (téléphone compris), sur plusieurs lignes au lieu de défiler hors de vue */
 .pe-tabs { flex-wrap: wrap; overflow: visible; }
 .pe-tabs .pe-auto { background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; font-weight: 600; }
