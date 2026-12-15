@@ -687,7 +687,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
 /** Barre du bas, comme dans les modifications Apple (les réglages restent les mêmes). */
 const BOTTOM_TABS: { id: string; label: string }[] = [
   { id: "light", label: "Réglages" }, { id: "presets", label: "Presets" },
-  { id: "crop", label: "Recadrage et inclinaison" }, { id: "gomme", label: "Nettoyer" },
+  { id: "crop", label: "Recadrage et inclinaison" },
 ];
 const TAB_TITLE: Record<string, string> = { light: "Réglages", presets: "Presets", crop: "Recadrage et inclinaison", gomme: "Nettoyer" };
 
