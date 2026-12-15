@@ -1373,3 +1373,10 @@ body:has(.vrac-ghost) { overflow: hidden; touch-action: none; -webkit-user-selec
 .pe-tabs button { width: 100%; max-width: none; flex: none; justify-self: center; }
 /* Barre du bas : icônes resserrées au centre (4 colonnes de 64 px, groupe centré) */
 .pe-tabs { grid-template-columns: repeat(4, 64px); justify-content: center; }
+/* Encart de téléchargement : flèche, Programme et Carnet de voyage sur une seule ligne centrée */
+.offline-box { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; }
+.offline-box .pdf-row { border: 0; margin: 0; padding: 0; background: none; }
+.offline-arrow { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; padding: 0; border: 1px dashed var(--sand); background: var(--card); color: var(--accent); cursor: pointer; }
+.offline-trip.on .offline-arrow { border-style: solid; border-color: var(--line); background: var(--accent); color: var(--card); }
+.offline-arrow:disabled { opacity: .45; }
+.offline-busy { font-size: 10px; }

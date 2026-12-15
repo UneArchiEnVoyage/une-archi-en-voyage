@@ -36,7 +36,6 @@ export function PdfExport({ d }: { d: Destination }) {
   return (
     <>
       <div className="pdf-row">
-        <span>Exporter en PDF</span>
         <button className="link-btn" onClick={() => setKind("programme")}>Programme</button>
         <button className="link-btn" onClick={() => setKind("carnet")}>Carnet de voyage</button>
       </div>

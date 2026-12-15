@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import { metaGet, metaSet, onOfflineChange, pendingCount, flushOutbox } from "../offline";
 import { cacheDocument, cachePhoto, uncacheDocument, uncachePhoto } from "./localPhotos";
-import { Icon } from "../components/Icon";
+import { PdfExport } from "./PdfExport";
 import type { Destination } from "./model";
 
 export type TripCache = { at: number; bytes: number; photos: string[]; docs: string[]; added: string[] };
@@ -83,25 +83,19 @@ export function OfflineTrip({ d }: { d: Destination }) {
   }
 
   return (
-    <div className={`offline-trip ${info ? "on" : ""}`}>
-      <span className="offline-ic"><Icon name={info ? "check" : "download"} size={16} /></span>
-      <div className="offline-txt">
-        {busy ? (
-          <><b>Téléchargement… {busy.done}/{busy.total}</b><div className="offline-bar"><i style={{ width: `${(busy.done / Math.max(busy.total, 1)) * 100}%` }} /></div></>
-        ) : info ? (
-          <><b>Disponible hors connexion</b><small>Mis à jour le {new Date(info.at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {mo(info.bytes)}{pending ? ` · ${pending} modification${pending > 1 ? "s" : ""} en attente` : ""}</small></>
-        ) : (
-          <b>Télécharger ce voyage</b>
+    <div className={`offline-trip offline-box ${info ? "on" : ""}`}>
+      <button
+        type="button"
+        className="offline-arrow"
+        onClick={download}
+        disabled={!online || !!busy}
+        aria-label={info ? "Mettre à jour le voyage hors connexion" : "Télécharger ce voyage"}
+        title={info ? "Disponible hors connexion : toucher pour mettre à jour" : "Télécharger ce voyage"}>
+        {busy ? <span className="offline-busy">{busy.done}/{busy.total}</span> : (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6" /></svg>
         )}
-      </div>
-      {!busy && (info ? (
-        <div className="offline-act">
-          {online && <button className="link-btn" onClick={download}>Mettre à jour</button>}
-          <button className="link-btn" onClick={remove}>Retirer</button>
-        </div>
-      ) : (
-        <button className="btn small" onClick={download} disabled={!online}>{online ? "Télécharger" : "Hors ligne"}</button>
-      ))}
+      </button>
+      <PdfExport d={d} />
       {!online && pending > 0 && <button className="link-btn" onClick={() => flushOutbox()}>Réessayer</button>}
     </div>
   );

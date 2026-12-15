@@ -254,7 +254,6 @@ function DestinationDetail({ d, posts, ideas, collabs, blocs, onBack, onEdit, on
           <button className="btn ghost wide" onClick={onEdit}><Icon name="map" size={18} /> Relier ma liste Google Maps</button>
         )}
         {hasItin && <OfflineTrip d={d} />}
-        {hasItin && <PdfExport d={d} />}
         {!hasItin && cleanNotes(d.notes) && <p className="dest-notes">{cleanNotes(d.notes)}</p>}
 
         {shownOrder.map((k, i) => (
