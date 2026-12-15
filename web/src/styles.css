@@ -1368,3 +1368,6 @@ body:has(.vrac-ghost) { overflow: hidden; touch-action: none; -webkit-user-selec
 .pe-tabs { justify-content: space-evenly; }
 .pe-tabs button { flex: 1 1 0; max-width: 96px; }
 .pe-tabs button span { display: none; }
+/* Barre du bas : 4 colonnes égales, chaque icône pile au centre de sa colonne */
+.pe-tabs { display: grid; grid-template-columns: repeat(4, 1fr); overflow: visible; }
+.pe-tabs button { width: 100%; max-width: none; flex: none; justify-self: center; }

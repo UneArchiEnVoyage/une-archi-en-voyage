@@ -777,7 +777,7 @@ function TabIcon({ id }: { id: string }) {
     case "color": return <svg {...p}><path d="M12 3c3 4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-6 6-10z" /></svg>;
     case "geo": return <svg {...p}><path d="M4 7l16-3v14L4 17z" /></svg>;
     case "crop": return <svg {...p}><path d="M6 2v16h16M2 6h16v16" /></svg>;
-    case "presets": return <svg {...p}><path d="M3 5h18l-7 8v6l-4-2v-4z" /></svg>;
+    case "presets": return <svg {...p}><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
     case "gomme": return <svg {...p}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M9 21h11" /></svg>;
     default: return <svg {...p}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M8 4v16M3 10h5" /></svg>;
   }
