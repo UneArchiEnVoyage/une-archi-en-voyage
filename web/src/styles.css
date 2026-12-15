@@ -1285,6 +1285,8 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-hsl button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
 .pe-hsl button.on { border-color: #F7EFEA; transform: scale(1.12); }
 .pe-erase { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+/* La surface de la gomme doit recouvrir la photo (la règle générale la mettait sous elle) */
+.pe-stage .pe-frame canvas.pe-erase { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; z-index: 2; }
 
 /* À trier : aperçu du feed (blocs de 9 cases) pour composer les couvertures */
 .vfeed { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }

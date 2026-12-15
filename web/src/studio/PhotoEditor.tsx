@@ -453,6 +453,35 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
     setA({ ...a, ratio, crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h } });
   }
 
+  // Nettoyer : deux doigts pour zoomer et déplacer la photo (le tracé se fait avec un doigt)
+  const [zoomE, setZoomE] = useState({ k: 1, tx: 0, ty: 0 });
+  const ePts = useRef(new Map<number, { x: number; y: number }>());
+  const eGest = useRef<{ d: number; k: number; tx: number; ty: number; mx: number; my: number } | null>(null);
+  const eSpan = () => { const [p, q] = [...ePts.current.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }; };
+  const eDown = (e: React.PointerEvent) => {
+    if (!erasing) return;
+    ePts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ePts.current.size === 2) { const s = eSpan(); eGest.current = { d: s.d, k: zoomE.k, tx: zoomE.tx, ty: zoomE.ty, mx: s.mx, my: s.my }; }
+  };
+  const eMove = (e: React.PointerEvent) => {
+    if (!erasing || !ePts.current.has(e.pointerId)) return;
+    ePts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = eGest.current, el = stage.current;
+    if (!g || !el || ePts.current.size < 2) return;
+    const s = eSpan();
+    const k = Math.min(5, Math.max(1, g.k * s.d / Math.max(g.d, 1)));
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    // Le point de la photo sous le milieu des doigts reste sous les doigts
+    const px = (g.mx - cx - g.tx) / g.k, py = (g.my - cy - g.ty) / g.k;
+    setZoomE({ k, tx: s.mx - cx - k * px, ty: s.my - cy - k * py });
+  };
+  const eUp = (e: React.PointerEvent) => {
+    ePts.current.delete(e.pointerId);
+    if (ePts.current.size < 2) eGest.current = null;
+  };
+  // En quittant l'onglet Nettoyer, la photo revient à sa taille normale
+  useEffect(() => { if (!erasing) setZoomE({ k: 1, tx: 0, ty: 0 }); }, [erasing]);
+
   const changed = JSON.stringify(a) !== JSON.stringify(initial);
   const cur = GROUPS.find((g) => g.id === tab);
   return createPortal(
@@ -465,7 +494,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         </div>
         <button className="pe-ok" onClick={save} disabled={!bmp || saving || !changed}>{saving ? "…" : "OK"}</button>
       </div>
-      <div ref={stage} className="pe-stage" onPointerDown={() => !cropping && !erasing && setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)}>
+      <div ref={stage} className="pe-stage" onPointerDownCapture={eDown} onPointerMove={eMove} onPointerCancel={eUp} onPointerDown={() => !cropping && !erasing && setCompare(true)} onPointerUp={(e) => { eUp(e); setCompare(false); }} onPointerLeave={() => setCompare(false)}>
         {cropping && (
           <div className="pe-ctop">
             <button className="pe-tool" onClick={() => setA({ ...a, flip: !a.flip })} aria-label="Retournement horizontal" title="Retournement horizontal"><IconFlip /></button>
@@ -475,7 +504,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
           </div>
         )}
         {err ? <p className="pe-err">{err}</p> : bmp ? (
-          <div className={cropping ? "pe-frame pe-frame-crop" : "pe-frame"} style={!cropping && fit ? { width: fit.w, height: fit.h } : undefined}>
+          <div className={cropping ? "pe-frame pe-frame-crop" : "pe-frame"} style={{ ...(!cropping && fit ? { width: fit.w, height: fit.h } : {}), ...(erasing ? { transform: `translate(${zoomE.tx}px, ${zoomE.ty}px) scale(${zoomE.k})` } : {}) }}>
             <canvas ref={canvas} style={cropping && view ? { position: "absolute", left: view.img.x, top: view.img.y, width: view.img.w, height: view.img.h, right: "auto", bottom: "auto", margin: 0, maxWidth: "none", maxHeight: "none", borderRadius: 0 } : undefined} />
             {erasing && <EraseBox brush={brush} onStroke={(st) => setA({ ...a, erase: [...(a.erase ?? []), st] })} />}
             {cropping && view && (
@@ -722,13 +751,19 @@ function EraseBox({ brush, onStroke }: { brush: number; onStroke: (e: { s: { x: 
   const pos = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
   const draw = () => {
     const c = ref.current; if (!c || !pts.current) return;
+    // (le tracé suit le doigt ; deux doigts annulent le trait et servent au zoom)
     const r = c.getBoundingClientRect(); c.width = r.width; c.height = r.height;
     const x = c.getContext("2d")!; x.clearRect(0, 0, c.width, c.height);
     paintMask(x, [{ s: pts.current, r: brush }], c.width, c.height, "rgba(214, 69, 80, .55)");
   };
   return (
     <canvas ref={ref} className="pe-erase"
-      onPointerDown={(e) => { e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); pts.current = [pos(e)]; draw(); }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        // Un second doigt : on annule le trait en cours, les deux doigts font le zoom
+        if (pts.current) { pts.current = null; const c = ref.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); return; }
+        (e.target as HTMLElement).setPointerCapture(e.pointerId); pts.current = [pos(e)]; draw();
+      }}
       onPointerMove={(e) => { if (!pts.current) return; pts.current.push(pos(e)); draw(); }}
       onPointerUp={() => { const s = pts.current; pts.current = null; const c = ref.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); if (s?.length) onStroke({ s: s.map((p) => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4) })), r: brush }); }} />
   );
