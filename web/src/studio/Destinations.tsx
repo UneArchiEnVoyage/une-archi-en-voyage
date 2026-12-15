@@ -541,6 +541,63 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
   const fmt = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
   const range = dates.length ? (dates.length === 1 || fmt(dates[0]) === fmt(dates[dates.length - 1]) ? fmt(dates[0]) : `${fmt(dates[0])} → ${fmt(dates[dates.length - 1])}`) : null;
   const undated = live.filter((p) => !p.scheduled_at).length;
+  // Glisser une case (maintien 0,4 s) : sur une case vide = déplacer, sur une case prise = échanger, sur « À trier » = renvoyer les photos
+  const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
+  const press = useRef<{ id: string; x: number; y: number; timer: number } | null>(null);
+  const justDropped = useRef(false);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  async function moveTo(id: string, over: string) {
+    if (!live.some((p) => p.id === id)) return;
+    if (over === "trier") {
+      const { error: e1 } = await supabase.from("vrac_photos").update({ post_id: null }).eq("post_id", id);
+      if (e1) { alert("Les photos n'ont pas pu revenir dans « À trier ». Réessayez."); return; }
+      const { error: e2 } = await supabase.from("posts").update({ photos: [] }).eq("id", id);
+      if (e2) alert("Le carrousel n'a pas pu être vidé. Réessayez.");
+      return;
+    }
+    if (!over.startsWith("cell:")) return;
+    const d = Number(over.slice(5));
+    const here = cells.findIndex((c) => c?.id === id);
+    const other = cells[d];
+    if (d === here || other?.id === id) return;
+    if (other && here < 0) return; // pas d'échange possible si le post n'est pas dans la grille
+    await supabase.from("posts").update({ position: 9 - d }).eq("id", id);
+    if (other) await supabase.from("posts").update({ position: 9 - here }).eq("id", other.id);
+  }
+  useEffect(() => {
+    if (!drag) return;
+    const keyAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-key]")?.dataset.key ?? null;
+    const move = (e: PointerEvent) => { const k = keyAt(e.clientX, e.clientY); setDrag((x) => (x ? { ...x, over: k } : x)); };
+    const up = () => {
+      const x = dragRef.current;
+      setDrag(null);
+      justDropped.current = true;
+      setTimeout(() => { justDropped.current = false; }, 400);
+      if (x?.over && x.over !== x.id) moveTo(x.id, x.over);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, [!!drag]);
+  const pressProps = (id: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      const x = e.clientX, y = e.clientY;
+      press.current = { id, x, y, timer: window.setTimeout(() => { press.current = null; setDrag({ id, over: null }); }, 380) };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const pr = press.current;
+      if (pr && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) > 10) { clearTimeout(pr.timer); press.current = null; }
+    },
+    onPointerUp: () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } },
+    onPointerCancel: () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
   return (
     <section className="bloc-fiche">
       <header>
@@ -553,14 +610,15 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
       <textarea className="bloc-notes" rows={2} value={notes} placeholder="Notes du bloc : l'idée, l'ambiance, le fil conducteur…"
         onChange={(e) => setNotes(e.target.value)}
         onBlur={() => { if (notes !== (bloc.notes ?? "")) supabase.from("blocs").update({ notes: notes.trim() || null }).eq("id", bloc.id).then(() => undefined); }} />
+      {drag && <div data-key="trier" className={`feed-drop-trier ${drag.over === "trier" ? "over" : ""}`}>Déposer ici : renvoyer les photos dans « À trier »</div>}
       <div className="bloc-nine fiche-grid">
         {cells.slice(0, 9).map((p, d) => p ? (
-          <button key={p.id} className="nine-cell" onClick={() => onOpenPost(p)}>
+          <button key={p.id} data-key={`cell:${d}`} className={`nine-cell ${drag?.over === `cell:${d}` ? "over" : ""} ${drag?.id === p.id ? "lifted" : ""}`} {...pressProps(p.id)} onClick={() => { if (!justDropped.current) onOpenPost(p); }}>
             <Photo thumb={!!p.photos[0]} src={p.photos[0]} label={p.slot_label || p.title || ""} />
             {p.scheduled_at && <b className="feed-date">{shortDate(p.scheduled_at)}</b>}
           </button>
         ) : (
-          <button key={`e${d}`} className="nine-cell empty add" aria-label={`Ajouter Bloc ${num} – Post ${d + 1}`}
+          <button key={`e${d}`} data-key={`cell:${d}`} className={`nine-cell empty add ${drag?.over === `cell:${d}` ? "over" : ""}`} aria-label={`Ajouter Bloc ${num} – Post ${d + 1}`}
             onClick={() => onOpenPost({ bloc_id: bloc.id, destination_id: destId, position: 9 - d, slot_label: `Bloc ${num} – Post ${d + 1}` })}>
             <Icon name="plus" size={16} /><small>{d + 1}</small>
           </button>
