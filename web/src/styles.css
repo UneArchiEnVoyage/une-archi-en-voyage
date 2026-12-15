@@ -1131,7 +1131,9 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-preset .x { padding: 7px 10px; color: #b9a39c; border-left: 1px solid #4a3034; }
 .pe-foot { gap: 18px; }
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
-.pe-panel { height: clamp(240px, 36vh, 300px); overflow-y: auto; align-content: start; }
+.pe-panel { height: clamp(240px, 36vh, 300px); overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+.pe-panel > * { flex: none; min-height: max-content; }
+.pe-tabs { min-height: 62px; }
 /* Tous les onglets restent visibles (téléphone compris), sur plusieurs lignes au lieu de défiler hors de vue */
 .pe-tabs { flex-wrap: wrap; overflow: visible; }
 .pe-tabs .pe-auto { background: #C7B7A3; color: #3F1116; border-color: #C7B7A3; font-weight: 600; }
