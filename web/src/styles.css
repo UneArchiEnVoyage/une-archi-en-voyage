@@ -1138,7 +1138,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-foot .pe-reset { padding: 0; line-height: 1.2; font-size: 11px; opacity: .8; }
 /* Retouche automatique (baguette) : beige translucide, jaune quand elle est active */
 /* Même épaisseur de trait que les cercles de réglage (1,5 px au repos, 2,6 px pour l'arc et le contour actif) */
-.pe-dial-auto { flex: 0 0 48px; background: #C7B7A3; color: #3F1116; border: 1.5px solid #C7B7A3; display: grid; place-items: center; padding: 0; }
+.pe-dial-auto { flex: 0 0 48px; background: rgba(199, 183, 163, .45); color: #F7EFEA; border: 1.5px solid #C7B7A3; display: grid; place-items: center; padding: 0; }
 .pe-dial-auto svg { width: 24px; height: 24px; }
 /* Active : le contour entier devient jaune, le fond reste beige */
 .pe-dial-auto.on { border: 2.6px solid #D9B45A; }
