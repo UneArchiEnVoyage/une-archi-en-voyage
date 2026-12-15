@@ -579,10 +579,14 @@ function BlocFiche({ num, title, bloc, posts, destId, onOpenPost, onRename, onDe
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
+    // Sur iPhone, la page ne doit pas défiler pendant le glissement
+    const block = (e: TouchEvent) => e.preventDefault();
+    document.addEventListener("touchmove", block, { passive: false });
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      document.removeEventListener("touchmove", block);
     };
   }, [!!drag]);
   const pressProps = (id: string) => ({
