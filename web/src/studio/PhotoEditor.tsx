@@ -495,7 +495,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             <>
               <p className="pe-dial-name">{autoFocus ? "Retouche automatique" : it.label}</p>
               <div className="pe-dials">
-                <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={() => { setAutoFocus(true); auto(); }} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique">Auto</button>
+                <button className={`pe-dial pe-dial-auto ${autoBefore ? "on" : ""}`} onClick={() => { setAutoFocus(true); auto(); }} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title="Retouche automatique"><IconWand /></button>
                 {items.map((s) => (
                   <Dial key={s.k} k={s.k} value={a[s.k] as number} selected={it.k === s.k} label={s.label} onClick={() => { setAutoFocus(false); setSel(s.k); }} />
                 ))}
@@ -857,3 +857,5 @@ function IconRotate() { return <svg {...IC}><path d="M20 12a8 8 0 1 1-2.4-5.7" /
 function IconRatio() { return <svg {...IC}><path d="M6 2v16h16M2 6h16v16" /></svg>; }
 function IconPortrait() { return <svg {...IC} width={26} height={26}><rect x="7" y="3" width="10" height="18" rx="2" /></svg>; }
 function IconLandscape() { return <svg {...IC} width={26} height={26}><rect x="3" y="7" width="18" height="10" rx="2" /></svg>; }
+/** Baguette magique : retouche automatique */
+function IconWand() { return <svg {...IC}><path d="M4 20L15 9" /><path d="M16 3v3M14.5 4.5h3M19.5 8v2M18.5 9h2" /><path d="M18 13l.6 1.4L20 15l-1.4.6L18 17l-.6-1.4L16 15l1.4-.6z" /></svg>; }
