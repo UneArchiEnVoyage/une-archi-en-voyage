@@ -280,22 +280,13 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
   const [compare, setCompare] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [autoBefore, setAutoBefore] = useState<Adjust | null>(null);
+  const [sel, setSel] = useState<keyof Adjust>("exposure");
+  const [geoSel, setGeoSel] = useState<keyof Adjust>("vertical");
   const [note, setNote] = useState<string | null>(null);
   const [hslSel, setHslSel] = useState(0);
   const [brush, setBrush] = useState(0.025);
 
   const setA = (n: Adjust) => { setHistory((h) => [...h.slice(-40), a]); setA0(n); };
-  // Zoom du cadre de recadrage, centré sur la partie choisie : f < 1 zoome, f > 1 dézoome
-  const zoomCrop = (f: number) => {
-    if (!bmp) return;
-    const va = srcAspectOf(bmp, a), c = a.crop;
-    const ratio = ratioOf(a);
-    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
-    let w = Math.min(1, Math.max(0.1, c.w * f)), h = Math.min(1, Math.max(0.1, c.h * f));
-    if (ratio) { h = (w * va) / ratio; if (h > 1) { h = 1; w = (h * ratio) / va; } }
-    const x = Math.min(Math.max(0, cx - w / 2), 1 - w), y = Math.min(Math.max(0, cy - h / 2), 1 - h);
-    setA({ ...a, crop: { x, y, w, h } });
-  };
   const undo = () => { const p = history.at(-1); if (p) { setA0(p); setHistory((h) => h.slice(0, -1)); } };
 
   useEffect(() => {
@@ -431,14 +422,23 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
             <button className={`pe-wand ${autoBefore ? "on" : ""}`} onClick={auto} disabled={!bmp} aria-label={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"} title={autoBefore ? "Retirer la retouche automatique" : "Retouche automatique"}>✦</button>
           </div>
         )}
-        {cur && cur.items.map((s) => (
-          <label key={s.k} className="pe-slider">
-            <span>{s.label}<i>{(a[s.k] as number) > 0 ? "+" : ""}{a[s.k] as number}</i></span>
-            <input type="range" min={s.min ?? -100} max={s.max ?? 100} value={a[s.k] as number}
-              onPointerDown={() => setHistory((h) => [...h.slice(-40), a])}
-              onChange={(e) => setA0({ ...a, [s.k]: Number(e.target.value) })} onDoubleClick={() => setA({ ...a, [s.k]: 0 })} />
-          </label>
-        ))}
+        {tab === "light" && (() => {
+          const items = REGLAGE_KEYS.map((k) => GROUPS.flatMap((g) => g.items).find((s) => s.k === k)!).filter(Boolean);
+          const it = items.find((s) => s.k === sel) ?? items[0];
+          return (
+            <>
+              <div className="pe-dials">
+                {items.map((s) => (
+                  <button key={s.k} className={`pe-dial ${it.k === s.k ? "on" : ""} ${(a[s.k] as number) !== 0 ? "mod" : ""}`} onClick={() => setSel(s.k)} aria-label={s.label} title={s.label}>{DIAL_GLYPH[s.k] ?? "•"}</button>
+                ))}
+              </div>
+              <p className="pe-dial-name">{it.label}</p>
+              <Ruler value={a[it.k] as number} min={it.min ?? -100} max={it.max ?? 100}
+                onStart={() => setHistory((h) => [...h.slice(-40), a])}
+                onChange={(v) => setA0({ ...a, [it.k]: v })} onReset={() => setA({ ...a, [it.k]: 0 })} />
+            </>
+          );
+        })()}
         {tab === "hsl" && (() => {
           const h = a.hsl ?? emptyHsl();
           const setH = (k: "h" | "s" | "l", v: number) => setA0({ ...a, hsl: { ...h, [k]: h[k].map((x, j) => (j === hslSel ? v : x)) } });
@@ -473,6 +473,16 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
         )}
         {tab === "crop" && (
           <>
+            <div className="pe-dials">
+              {GEO_KEYS.map((k) => {
+                const s = GROUPS.flatMap((g) => g.items).find((x) => x.k === k)!;
+                return <button key={k} className={`pe-dial ${geoSel === k ? "on" : ""} ${(a[k] as number) !== 0 ? "mod" : ""}`} onClick={() => setGeoSel(k)} aria-label={s.label} title={s.label}>{DIAL_GLYPH[k]}</button>;
+              })}
+            </div>
+            <p className="pe-dial-name">{GROUPS.flatMap((g) => g.items).find((x) => x.k === geoSel)?.label}</p>
+            <Ruler value={a[geoSel] as number} min={-100} max={100}
+              onStart={() => setHistory((h) => [...h.slice(-40), a])}
+              onChange={(v) => setA0({ ...a, [geoSel]: v })} onReset={() => setA({ ...a, [geoSel]: 0 })} />
             <div className="pe-formats">
               {([["free", "Libre"], ["orig", "Original"], ["4:5", "4:5"], ["3:4", "3:4"], ["1:1", "Carré"], ["16:9", "16:9"], ["9:16", "9:16"]] as const).map(([k, l]) => (
                 <button key={k} className={a.ratio === k ? "on" : ""} onClick={() => setRatio(k)}>{l}</button>
@@ -488,10 +498,6 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
                 <button className={`btn ghost small ${ratioOf({ ...a, orient: "paysage" }) !== null && (ratioOf({ ...a, orient: "paysage" }) as number) >= 1 ? "on" : ""}`} onClick={() => setOrient("paysage")}>▭ Paysage</button>
               </div>
             )}
-            <div className="pe-row">
-              <button className="btn ghost small" onClick={() => zoomCrop(0.8)}>Zoom +</button>
-              <button className="btn ghost small" onClick={() => zoomCrop(1.25)}>Zoom −</button>
-            </div>
             <p className="pe-small">Glissez la photo pour la placer dans le cadre, pincez avec deux doigts pour zoomer. Tirez les coins pour changer la taille du cadre.</p>
           </>
         )}
@@ -543,10 +549,40 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
 
 /** Barre du bas, comme dans les modifications Apple (les réglages restent les mêmes). */
 const BOTTOM_TABS: { id: string; label: string }[] = [
-  { id: "light", label: "Lumière" }, { id: "color", label: "Couleur" }, { id: "geo", label: "Perspective" },
-  { id: "crop", label: "Recadrer" }, { id: "gomme", label: "Gomme" }, { id: "presets", label: "Presets" },
+  { id: "light", label: "Réglages" }, { id: "presets", label: "Presets" },
+  { id: "crop", label: "Recadrage et inclinaison" }, { id: "gomme", label: "Nettoyer" },
 ];
-const TAB_TITLE: Record<string, string> = { light: "Ajuster", color: "Couleur", geo: "Perspective", crop: "Recadrer", gomme: "Gomme", presets: "Presets" };
+const TAB_TITLE: Record<string, string> = { light: "Réglages", presets: "Presets", crop: "Recadrage et inclinaison", gomme: "Nettoyer" };
+
+/** Réglages affichés en boutons circulaires dans l'onglet Réglages (ordre à peu près comme Apple Photos) */
+const REGLAGE_KEYS = ["exposure", "highlights", "shadows", "contrast", "brightness", "blacks", "saturation", "vibrance", "temperature", "tint", "sharpness"] as const;
+const DIAL_GLYPH: Partial<Record<keyof Adjust, string>> = {
+  exposure: "☼", highlights: "◑", shadows: "◐", contrast: "◒", brightness: "✺", blacks: "●", saturation: "◉", vibrance: "✦", temperature: "❄", tint: "◎", sharpness: "▲",
+  vertical: "▥", horizontal: "▤", rotate: "⟲",
+};
+const GEO_KEYS = ["vertical", "horizontal", "rotate"] as const;
+
+/** Réglette graduée : on glisse le doigt, la règle défile sous le repère fixe, la valeur change en direct. */
+function Ruler({ value, min, max, onStart, onChange, onReset }: { value: number; min: number; max: number; onStart: () => void; onChange: (v: number) => void; onReset: () => void }) {
+  const drag = useRef<{ x: number; v: number } | null>(null);
+  const PX = 4; // pixels par unité
+  return (
+    <div className="pe-ruler"
+      onPointerDown={(e) => { onStart(); drag.current = { x: e.clientX, v: value }; e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        onChange(Math.min(max, Math.max(min, Math.round(d.v - (e.clientX - d.x) / PX))));
+      }}
+      onPointerUp={() => { drag.current = null; }}
+      onPointerCancel={() => { drag.current = null; }}
+      onDoubleClick={onReset}>
+      <span className="pe-ruler-val">{value > 0 ? "+" : ""}{value}</span>
+      <div className="pe-ruler-track" style={{ width: (max - min) * PX, transform: `translateX(${-(value - min) * PX}px)` }} />
+      <div className="pe-ruler-mark" />
+    </div>
+  );
+}
 
 function TabIcon({ id }: { id: string }) {
   const p = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
