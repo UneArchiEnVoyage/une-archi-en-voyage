@@ -1,8 +1,8 @@
 /*
- * Gomme : efface ce qu'on a peint et le remplace par ce qui l'entoure.
- * Tout se calcule sur l'appareil (aucun service extérieur). Méthode « marche rapide » (Telea) : la zone effacée
- * est remplie pixel par pixel depuis son bord, en suivant les contours et la texture voisine. Net pour un fil,
- * une tache, un oiseau sur le ciel ; plus difficile sur un gros objet au premier plan.
+ * Gomme : efface ce qu'on a peint et reconstruit la zone avec la photo elle-même.
+ * Tout se calcule sur l'appareil (aucun service extérieur). Méthode « par morceaux » (exemplar) : la zone effacée
+ * est comblée petit morceau par petit morceau, en copiant le morceau voisin le plus ressemblant de la photo (texture,
+ * contours, couleurs). Un reste isolé est lissé par la méthode Telea.
  */
 export type Stroke = { x: number; y: number }[]; // coordonnées 0–1 dans la photo d'origine
 export type Erase = { s: Stroke; r: number }[]; // r : rayon du pinceau, en fraction de la largeur
@@ -111,6 +111,61 @@ function telea(rgb: Float32Array, known: Uint8Array, w: number, h: number) {
   }
 }
 
+/** Reconstruction par morceaux : comble les pixels à remplir (known = 0) en copiant le morceau le plus proche de la photo. */
+function exemplar(rgb: Float32Array, known: Uint8Array, w: number, h: number) {
+  const R = 4, S = 70, STEP = 2; // morceau de 9 × 9 px, recherche dans un rayon de 70 px
+  let hole: number[] = [];
+  for (let i = 0; i < w * h; i++) if (!known[i]) hole.push(i);
+  const knownNb = (i: number) => {
+    const x = i % w, y = (i - x) / w; let c = 0;
+    if (x > 0 && known[i - 1]) c++; if (x < w - 1 && known[i + 1]) c++;
+    if (y > 0 && known[i - w]) c++; if (y < h - 1 && known[i + w]) c++;
+    return c;
+  };
+  while (hole.length) {
+    hole = hole.filter((i) => !known[i]);
+    // Front : le pixel à remplir qui touche le plus de pixels connus
+    let best = -1, bc = 0;
+    for (const i of hole) { const c = knownNb(i); if (c > bc) { bc = c; best = i; if (c === 4) break; } }
+    if (best < 0) break;
+    const px = best % w, py = (best - px) / w;
+    // Meilleur morceau source (seuls les pixels déjà connus du morceau cible comptent)
+    let bsx = -1, bsy = -1, bd = Infinity;
+    for (let sy = Math.max(R, py - S); sy <= Math.min(h - 1 - R, py + S); sy += STEP) {
+      for (let sx = Math.max(R, px - S); sx <= Math.min(w - 1 - R, px + S); sx += STEP) {
+        let d = 0, n = 0, ok = true;
+        for (let dy = -R; dy <= R && ok; dy++) {
+          const ty = py + dy; if (ty < 0 || ty >= h) continue;
+          for (let dx = -R; dx <= R; dx++) {
+            const tx = px + dx; if (tx < 0 || tx >= w) continue;
+            const si = (sy + dy) * w + sx + dx;
+            if (!known[si]) { ok = false; break; }
+            const ti = ty * w + tx;
+            if (!known[ti]) continue;
+            const a = ti * 3, b = si * 3;
+            const dr = rgb[a] - rgb[b], dg = rgb[a + 1] - rgb[b + 1], db = rgb[a + 2] - rgb[b + 2];
+            d += dr * dr + dg * dg + db * db; n++;
+          }
+        }
+        if (ok && n > 0 && d / n < bd) { bd = d / n; bsx = sx; bsy = sy; }
+      }
+    }
+    if (bsx < 0) break; // rien de ressemblant : le reste sera lissé par Telea
+    // Copie du morceau source dans les pixels à remplir du morceau cible
+    for (let dy = -R; dy <= R; dy++) {
+      const ty = py + dy; if (ty < 0 || ty >= h) continue;
+      for (let dx = -R; dx <= R; dx++) {
+        const tx = px + dx; if (tx < 0 || tx >= w) continue;
+        const ti = ty * w + tx;
+        if (known[ti]) continue;
+        const si = (bsy + dy) * w + bsx + dx;
+        rgb[ti * 3] = rgb[si * 3]; rgb[ti * 3 + 1] = rgb[si * 3 + 1]; rgb[ti * 3 + 2] = rgb[si * 3 + 2];
+        known[ti] = 1;
+      }
+    }
+  }
+}
+
 /** Photo avec les zones peintes effacées (même taille que `bmp`). */
 export async function applyErase(bmp: ImageBitmap, e: Erase | undefined): Promise<ImageBitmap> {
   if (!e?.length) return bmp;
@@ -134,7 +189,10 @@ export async function applyErase(bmp: ImageBitmap, e: Erase | undefined): Promis
     rgb[j * 3] = img.data[s]; rgb[j * 3 + 1] = img.data[s + 1]; rgb[j * 3 + 2] = img.data[s + 2];
     known[j] = md[s + 3] > 20 ? 0 : 1;
   }
-  telea(rgb, known, bw, bh);
+  // Reconstruction par morceaux, puis Telea pour les restes isolés (known garde le masque d'origine)
+  const kn = known.slice();
+  exemplar(rgb, kn, bw, bh);
+  telea(rgb, kn, bw, bh);
   // Grain très léger pour que la zone ne paraisse pas lisse
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
     const j = y * bw + x; if (known[j]) continue;
