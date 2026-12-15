@@ -1132,9 +1132,9 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-foot { gap: 18px; }
 /* Hauteur fixe du panneau de réglages : la photo garde toujours la même taille, les curseurs défilent à l'intérieur */
 /* Hauteur du panneau conservée ; son contenu est réparti à l'intérieur (plus de vide serré en haut) */
-.pe-panel { height: 23vh; max-height: 34vh; padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); gap: 4px; align-content: space-evenly; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+.pe-panel { height: 23vh; max-height: 34vh; padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); gap: 4px; align-content: start; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
 /* Ligne « Annuler mes changements / Tout remettre à zéro » : resserrée pour ne pas laisser de vide avant la barre du bas */
-.pe-foot { margin: 2px 0 0; min-height: 0; gap: 16px; line-height: 1; padding: 0; }
+.pe-foot { margin: auto 0 0; min-height: 0; gap: 16px; line-height: 1; padding: 0; }
 .pe-foot .pe-reset { padding: 0; line-height: 1.2; font-size: 11px; opacity: .8; }
 /* Retouche automatique (baguette) : beige translucide, jaune quand elle est active */
 /* Même épaisseur de trait que les cercles de réglage (1,5 px au repos, 2,6 px pour l'arc et le contour actif) */
@@ -1181,7 +1181,7 @@ button.home-brand { border: 0; background: none; cursor: pointer; font-family: i
 .pe-h.t, .pe-h.b { left: 18%; right: 18%; width: auto; height: 22px; border: 0; cursor: ns-resize; }
 .pe-h.t { top: -11px; }
 .pe-h.b { bottom: -11px; }
-.pe-dial-name { text-align: center; margin: 0; font-size: 13px; line-height: 1.2; color: #F7EFEA; }
+.pe-dial-name { text-align: center; margin: 0 0 10px; font-size: 13px; line-height: 1.2; color: #F7EFEA; }
 .pe-ruler { position: relative; height: 40px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pe-ruler-track { position: absolute; left: 50%; top: 8px; height: 14px; background-image: repeating-linear-gradient(to right, rgba(247, 239, 234, .6) 0 1px, transparent 1px 20px), repeating-linear-gradient(to right, rgba(217, 195, 187, .3) 0 1px, transparent 1px 4px); background-size: 100% 14px, 100% 6px; background-repeat: no-repeat; background-position: left top, left top; }
 .pe-ruler-mark { position: absolute; left: 50%; top: 4px; width: 2px; height: 32px; margin-left: -1px; background: #D9B45A; border-radius: 1px; }
