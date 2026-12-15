@@ -544,7 +544,7 @@ export function PhotoEditor({ src, onDone, onClose }: { src: string; onDone?: (r
                 ))}
               </div>
               {autoFocus ? (
-                <Ruler value={autoAmt} min={0} max={100}
+                <Ruler value={autoAmt} min={0} max={200}
                   onStart={() => setHistory((h) => [...h.slice(-40), a])}
                   onChange={(v) => autoSet(v)} onReset={() => autoSet(100)} />
               ) : (
