@@ -600,7 +600,7 @@ const DIAL_SVG: Partial<Record<keyof Adjust, string>> = {
   rotate: '<path d="M4 12a8 8 0 1 0 3-6.3"/><path d="M4 4v4h4"/>',
 };
 function DialIcon({ k }: { k: keyof Adjust }) {
-  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DIAL_SVG[k] ?? "" }} />;
+  return <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DIAL_SVG[k] ?? "" }} />;
 }
 
 /** Réglages remis à zéro avant d'appliquer un preset : un preset ne cumule pas avec le précédent */
